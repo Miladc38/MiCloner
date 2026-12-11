@@ -299,6 +299,23 @@ class CloneCoordinator(private val graph: AppGraph) {
         }
         val icon = iconBitmap?.let { IconRenderer.densityPngs(it, layers) }
         val opts = p.options
+
+        // v1.9.2: a split app (base + split_config.*) that is being de-licensed is merged into ONE APK first (AntiSplit),
+        // exactly like the by-hand flow. A renamed split clone fails Play Core's missing-splits guard / PairIP's split
+        // integrity check and dies a few seconds after launch; a single merged APK has no splits to mismatch. Only on the
+        // de-license path and only when there is more than one APK, so ordinary split clones are untouched; on any merge
+        // failure we keep the split set and carry on.
+        if (opts.removePairipLicense && p.sourceApks.size > 1) {
+            val splitCount = p.sourceApks.size
+            runCatching {
+                val mergeDir = File(graph.workDir, "merge-" + p.clonePackage).apply { deleteRecursively(); mkdirs() }
+                val merged = withContext(Dispatchers.IO) {
+                    com.milad.micloner.engine.SplitMerger.merge(p.sourceApks, mergeDir) { msg -> DiagnosticsLog.event(ctx, "merge", msg) }
+                }
+                p = p.copy(sourceApks = listOf(merged))
+                DiagnosticsLog.event(ctx, "merge", "merged $splitCount APKs -> single APK for ${p.clonePackage}")
+            }.onFailure { DiagnosticsLog.event(ctx, "merge", "split merge failed, cloning as split set: ${it.message}", it) }
+        }
         val needStub = p.dataHelper || identity != null || opts.needsStub
         val stub = if (needStub) withContext(Dispatchers.IO) { com.milad.micloner.core.data.HostIdentity.dataStubSpec(ctx) } else null
 
