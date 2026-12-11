@@ -266,6 +266,8 @@ data class PatchReport(
     var loaderNames: Int = 0,
     /** v1.9.0 "Remove PairIP license lock": "off" / "nothing to remove" / "removed N …" / "skipped: VM tier (…)". */
     var pairip: String = "off",
+    /** v1.9.3 license-tier dex fix: number of com.pairip.licensecheck* methods no-op'd so the check never runs. */
+    var pairipDexNeutered: Int = 0,
     /** v1.5.0 #78 the source analysis came from the batch cache (patch once, sign many). */
     var analysisCached: Boolean = false,
     /** v1.7.7 code patches: ad networks found (id → evidence), entry points patched per network, screenshot counts. */
@@ -332,7 +334,7 @@ data class PatchReport(
 }
 
 /** Version of the cloning method; clones built with an older one are offered a data-preserving rebuild. */
-const val ENGINE_VERSION = 6
+const val ENGINE_VERSION = 7
 
 /** Clones built with an engine older than this are offered a rebuild (1.2.1 fixed the table corruption). */
 const val ENGINE_REBUILD_BELOW = 2

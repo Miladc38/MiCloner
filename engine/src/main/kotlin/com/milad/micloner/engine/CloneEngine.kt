@@ -387,6 +387,30 @@ class CloneEngine(private val key: SigningKey) {
                     }
                 }
 
+                // v1.9.3 "Remove PairIP license lock" (dex side): the manifest strip removed the com.pairip.licensecheck.*
+                // components (incl. LicenseActivity), but the LicenseClient CODE stays in the dex and still runs from the
+                // app's com.pairip.application.Application. On a re-signed / renamed clone the check fails and
+                // LicenseClient.handleError → startErrorDialogActivity tries to open the now-missing LicenseActivity →
+                // ActivityNotFoundException a few seconds after launch. So no-op every com.pairip.licensecheck* method
+                // (constructors kept) and the check never runs. License tier only — VM tier is never stripped.
+                if (pairipTier1) {
+                    for (name in dexNames(module)) {
+                        val bytes = readSource(module, name)
+                        if (StubInjector.isStubDex(bytes) || DexPatcher.isRtDex(bytes)) continue
+                        if (!PairipLicenseNeuter.contains(bytes)) continue
+                        val r = try { PairipLicenseNeuter.neuter(bytes) } catch (t: Throwable) {
+                            log += "WARN ${src.name}/$name: PairIP license neuter failed, kept unchanged: ${t.javaClass.simpleName}: ${t.message}"; continue
+                        }
+                        if (r.bytes != null) {
+                            val method = module.getInputSource(name)?.method ?: java.util.zip.ZipEntry.DEFLATED
+                            replaceSource(module, name, r.bytes, method)
+                            report.pairipDexNeutered += r.methods
+                            log += "${src.name}/$name: PairIP license check neutralised (${r.classes} class(es), ${r.methods} method(s))"
+                        }
+                    }
+                    if (report.pairipDexNeutered > 0) report.pairip = "removed (license tier); license code neutralised (${report.pairipDexNeutered} method(s))"
+                }
+
                 if (isBase && request.identityJson != null && request.dataStub == null) {
                     log += "WARN device profile needs the Mi Cloner stub (Android 9+): not applied"
                 }
