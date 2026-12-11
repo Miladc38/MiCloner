@@ -57,11 +57,29 @@ class PairipRemovalTest {
     }
 
     @Test
-    fun vmTierDetectedFromApplicationClass() {
+    fun applicationClassSignalReadFromManifest() {
+        // v1.9.1: the app class is only a *signal*, not a VM-tier verdict. VM tier is decided by the native runtime
+        // (libpairipcore.so / encrypted assets) in scan(); the app class alone no longer forces a skip.
         val m = baseManifest()
         m.applicationElement.getOrCreateAndroidAttribute("name", ManifestPatcher.ID_NAME)
             .setValueAsString("com.pairip.application.Application")
         assertTrue(PairipRemoval.manifestSignals(m).appClassIsPairip)
+    }
+
+    @Test
+    fun removeTier1StripsPlayDeliveryMetaToo() {
+        val m = baseManifest()
+        addComponent(m, "activity", "com.pairip.licensecheck.LicenseActivity")
+        addMeta(m, "com.android.vending.splits")
+        addMeta(m, "com.android.dynamic.apk.fused.modules")
+        addMeta(m, "com.example.app.KEEP_ME") // must survive
+        val report = PatchReport()
+        val removed = PairipRemoval.removeTier1(m, report)
+        assertEquals(3, removed) // 1 component + 2 delivery meta
+        val comps = componentNames(m)
+        assertFalse("com.android.vending.splits" in comps)
+        assertFalse("com.android.dynamic.apk.fused.modules" in comps)
+        assertTrue("com.example.app.KEEP_ME" in comps)
     }
 
     @Test

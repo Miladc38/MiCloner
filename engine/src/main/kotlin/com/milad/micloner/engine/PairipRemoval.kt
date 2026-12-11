@@ -21,6 +21,11 @@ import java.util.zip.ZipFile
  * So this is **tier-aware**: [scan] classifies the app, and the engine only calls [removeTier1] on the license tier.
  * A VM-tier app is detected and left untouched, with a clear reason in the report, instead of producing a clone that
  * crashes on launch.
+ *
+ * v1.9.1: VM tier is decided ONLY by the native runtime actually shipping (`libpairipcore.so` or encrypted pairip VM
+ * assets). The `com.pairip.application.Application` app class by itself does not make an app VM tier — plenty of apps
+ * set it just to bootstrap the Play license check while keeping their real code, and they run once the license manifest
+ * entries are removed. Earlier builds skipped those apps (treating the app class as VM tier), which is the bug this fixes.
  */
 object PairipRemoval {
     const val CORE_LIB = "libpairipcore.so"
@@ -28,8 +33,16 @@ object PairipRemoval {
     private const val CHECK_LICENSE = "com.android.vending.CHECK_LICENSE"
     private const val DERIVED_APK_ID = "com.android.vending.derived.apk.id"
     private const val STAMP_PREFIX = "com.android.stamp"
+    // v1.9.1: Play-delivery meta-data that a sideloaded / cloned package no longer needs. Users strip these by hand
+    // together with the licensing entries; leaving them can keep the "install from Play" integrity path alive.
+    private const val VENDING_SPLITS = "com.android.vending.splits"
+    private const val FUSED_MODULES = "com.android.dynamic.apk.fused.modules"
 
     private val COMPONENTS = setOf("activity", "activity-alias", "service", "receiver", "provider")
+
+    /** meta-data names that the license-tier strip removes from the base manifest. */
+    private fun isLicenseMeta(nm: String): Boolean =
+        nm == DERIVED_APK_ID || nm.startsWith(STAMP_PREFIX) || nm == VENDING_SPLITS || nm == FUSED_MODULES
 
     /** What the base manifest says about PairIP / Play licensing. */
     data class Signals(
@@ -60,7 +73,7 @@ object PairipRemoval {
             val nm = el.searchAttributeByResourceId(ManifestPatcher.ID_NAME)?.valueAsString ?: continue
             when (el.name) {
                 in COMPONENTS -> if (nm.startsWith("com.pairip")) comps++
-                "meta-data" -> if (nm == DERIVED_APK_ID || nm.startsWith(STAMP_PREFIX)) stamp++
+                "meta-data" -> if (isLicenseMeta(nm)) stamp++
             }
         }
         val checkLic = manifest.manifestElement?.listElements("uses-permission")?.any {
@@ -93,7 +106,12 @@ object PairipRemoval {
         } ?: Signals(0, false, 0, false)
 
         val present = hasCore || hasVmAssets || sig.anyLicense
-        val vmTier = hasCore || hasVmAssets || sig.appClassIsPairip
+        // v1.9.1: VM tier means the dex is actually encrypted and restored at runtime — that only happens when the
+        // native runtime ships, i.e. libpairipcore.so or the encrypted pairip VM assets are present. The
+        // `com.pairip.application.Application` class alone is NOT proof of VM tier: many apps set it just to bootstrap
+        // the license check while their real code stays intact, and those run fine once the license manifest entries
+        // are stripped (verified against real apps). Gating the strip on the app class made us skip removable apps.
+        val vmTier = hasCore || hasVmAssets
         val reason = buildList {
             if (hasCore) add(CORE_LIB)
             if (hasVmAssets) add("pairip VM assets")
@@ -107,9 +125,11 @@ object PairipRemoval {
 
     /**
      * License-tier removal on the base manifest: delete every `com.pairip.*` component, the
-     * `com.android.vending.CHECK_LICENSE` permission and the Play stamp / derived-apk-id meta-data. The
-     * <application android:name> is never touched here (a com.pairip application class means VM tier, which the caller
-     * classifies and skips). Returns the number of manifest entries removed.
+     * `com.android.vending.CHECK_LICENSE` permission, the Play stamp / derived-apk-id meta-data and the Play-delivery
+     * split meta-data (`com.android.vending.splits`, `com.android.dynamic.apk.fused.modules`). The <application
+     * android:name> is left as-is: when the app class is `com.pairip.application.Application` but the native VM runtime
+     * is absent, the app still runs once these entries are gone (this matches the by-hand manifest edit). Returns the
+     * number of manifest entries removed.
      */
     fun removeTier1(manifest: AndroidManifestBlock, report: PatchReport): Int {
         var removed = 0
@@ -118,7 +138,7 @@ object PairipRemoval {
                 val nm = el.searchAttributeByResourceId(ManifestPatcher.ID_NAME)?.valueAsString ?: continue
                 val hit = when (el.name) {
                     in COMPONENTS -> nm.startsWith("com.pairip")
-                    "meta-data" -> nm == DERIVED_APK_ID || nm.startsWith(STAMP_PREFIX)
+                    "meta-data" -> isLicenseMeta(nm)
                     else -> false
                 }
                 if (hit && runCatching { el.removeSelf() }.isSuccess) removed++
