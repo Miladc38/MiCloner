@@ -82,6 +82,7 @@ val SETTINGS_CATEGORIES = listOf(
     SettingsCategory("privacy", R.string.section_privacy, R.string.cat_privacy_sub, R.drawable.ms_shield, Color(0xFF2F80ED)),
     SettingsCategory("recovery", R.string.rec_section, R.string.cat_recovery_sub, R.drawable.ms_backup, Color(0xFFFF6D3A)),
     SettingsCategory("shizuku", R.string.cat_shizuku, R.string.cat_shizuku_sub, R.drawable.ms_bolt, Color(0xFF3D5AFE)),
+    SettingsCategory("diagnostics", R.string.diag_title, R.string.cat_diagnostics_sub, R.drawable.ms_bug_report, Color(0xFF00897B)),
     SettingsCategory("advanced", R.string.cat_advanced, R.string.cat_advanced_sub, R.drawable.ms_tune, Color(0xFF64748B)),
     SettingsCategory("about", R.string.settings_about, R.string.cat_about_sub, R.drawable.ms_info, Color(0xFFE5484D)),
 )

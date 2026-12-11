@@ -185,6 +185,10 @@ fun MiClonerRoot(
 
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { openApk(it) } }
     LaunchedEffect(incomingApk) { incomingApk?.let { openApk(it); onIncomingConsumed() } }
+    // v1.9.4: reclaim leftover build scratch (merge dirs, orphaned out dirs from a killed build) on launch when idle.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { if (!graph.coordinator.isBusy) runCatching { com.milad.micloner.core.StorageCleanup.freeUp(context) } }
+    }
     LaunchedEffect(openRequest) {
         when (openRequest) {
             "pick_apk" -> apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/vnd.apkm", "application/xapk-package-archive", "application/vnd.android.apks", "application/zip"))

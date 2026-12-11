@@ -305,12 +305,14 @@ class CloneCoordinator(private val graph: AppGraph) {
         // integrity check and dies a few seconds after launch; a single merged APK has no splits to mismatch. Only on the
         // de-license path and only when there is more than one APK, so ordinary split clones are untouched; on any merge
         // failure we keep the split set and carry on.
+        var mergeDir: File? = null
         if (opts.removePairipLicense && p.sourceApks.size > 1) {
             val splitCount = p.sourceApks.size
             runCatching {
-                val mergeDir = File(graph.workDir, "merge-" + p.clonePackage).apply { deleteRecursively(); mkdirs() }
+                val md = File(graph.workDir, "merge-" + p.clonePackage).apply { deleteRecursively(); mkdirs() }
+                mergeDir = md
                 val merged = withContext(Dispatchers.IO) {
-                    com.milad.micloner.engine.SplitMerger.merge(p.sourceApks, mergeDir) { msg -> DiagnosticsLog.event(ctx, "merge", msg) }
+                    com.milad.micloner.engine.SplitMerger.merge(p.sourceApks, md) { msg -> DiagnosticsLog.event(ctx, "merge", msg) }
                 }
                 p = p.copy(sourceApks = listOf(merged))
                 DiagnosticsLog.event(ctx, "merge", "merged $splitCount APKs -> single APK for ${p.clonePackage}")
@@ -420,6 +422,9 @@ class CloneCoordinator(private val graph: AppGraph) {
                 }
             }
         }
+        // v1.9.4: the AntiSplit merge dir (a full copy of every split + the merged APK) is no longer needed once the
+        // engine has read it — delete it so a few de-licensed split clones don't grow the cache to gigabytes.
+        mergeDir?.let { md -> withContext(Dispatchers.IO) { runCatching { md.deleteRecursively() } } }
         val apks = outputs ?: return
         val pFinal = p
         val previousOptions = withContext(Dispatchers.IO) { graph.clones.clones.first().firstOrNull { it.clonePackage == pFinal.clonePackage }?.optionsJson?.let(CloneOptions::fromJson) }

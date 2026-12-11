@@ -451,6 +451,12 @@
     <string name="diag_title">Diagnostics</string>
     <string name="diag_settings_desc">Build log of the last clone, recent errors with details, and a report you can send us if something does not work.</string>
     <string name="diag_open">Open diagnostics</string>
+    <string name="cat_diagnostics_sub">Build log, errors, send a report</string>
+    <string name="storage_title">Storage</string>
+    <string name="storage_desc">Mi Cloner keeps temporary build files (merged and working APKs) while it clones. They are cleared automatically, but you can free them now. Your clones and backups are not affected.</string>
+    <string name="storage_free">Free up space</string>
+    <string name="storage_free_n">Free up space (%1$s)</string>
+    <string name="storage_freed">Freed %1$s</string>
     <string name="diag_intro">Everything here stays on your phone until you share it. The report contains device model, Android version, your clones\' package names and Mi Cloner\'s own logs — no app data.</string>
     <string name="diag_share_title">Send a report</string>
     <string name="diag_include_logcat">Include Mi Cloner\'s log (logcat)</string>
@@ -952,7 +958,7 @@
     <string name="cat_shizuku">Shizuku</string>
     <string name="cat_shizuku_sub">Silent install, freeze, permissions</string>
     <string name="cat_advanced">Advanced</string>
-    <string name="cat_advanced_sub">Diagnostics, hints, experimental features</string>
+    <string name="cat_advanced_sub">Name templates, hints, experimental features</string>
     <string name="cat_about_sub">Developer, version, licences, changelog</string>
     <string name="notif_why">Mi Cloner uses notifications to show clone builds that run in the background, tell you when they’re done or failed, and when an original app (or Mi Cloner itself) has an update.</string>
     <string name="notif_state_on">Notifications are on</string>

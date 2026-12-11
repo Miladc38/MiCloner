@@ -448,6 +448,12 @@
     <string name="diag_title">عیب‌یابی</string>
     <string name="diag_settings_desc">گزارش ساخت آخرین کلون، خطاهای اخیر با جزئیات، و گزارشی که اگر چیزی کار نکرد می‌توانید برای ما بفرستید.</string>
     <string name="diag_open">باز کردن عیب‌یابی</string>
+    <string name="cat_diagnostics_sub">گزارش ساخت، خطاها، ارسال گزارش</string>
+    <string name="storage_title">فضای ذخیره‌سازی</string>
+    <string name="storage_desc">Mi Cloner هنگام کلون‌کردن فایل‌های موقتِ ساخت (نسخه‌های ادغام‌شده و کاری) را نگه می‌دارد. این‌ها خودکار پاک می‌شوند، ولی می‌توانید همین حالا آزادشان کنید. کلون‌ها و پشتیبان‌هایتان دست‌نخورده می‌مانند.</string>
+    <string name="storage_free">آزادسازی فضا</string>
+    <string name="storage_free_n">آزادسازی فضا (%1$s)</string>
+    <string name="storage_freed">%1$s آزاد شد</string>
     <string name="diag_intro">همهٔ این‌ها تا وقتی خودتان هم‌رسانی نکنید روی گوشی می‌ماند. گزارش شامل مدل گوشی، نسخهٔ اندروید، نام بستهٔ کلون‌ها و لاگ خود Mi Cloner است — بدون داده‌های برنامه‌ها.</string>
     <string name="diag_share_title">فرستادن گزارش</string>
     <string name="diag_include_logcat">لاگ خود Mi Cloner (logcat) هم باشد</string>
@@ -949,7 +955,7 @@
     <string name="cat_shizuku">Shizuku</string>
     <string name="cat_shizuku_sub">نصب بی‌صدا، فریز، مجوزها</string>
     <string name="cat_advanced">پیشرفته</string>
-    <string name="cat_advanced_sub">عیب‌یابی، راهنماها، قابلیت‌های آزمایشی</string>
+    <string name="cat_advanced_sub">قالب نام، راهنماها، قابلیت‌های آزمایشی</string>
     <string name="cat_about_sub">توسعه‌دهنده، نسخه، مجوزها، تغییرات</string>
     <string name="notif_why">Mi Cloner از اعلان برای نمایش ساخت کلون در پس‌زمینه، خبر دادن از پایان یا خطای آن، و به‌روزرسانی برنامهٔ اصلی (یا خود Mi Cloner) استفاده می‌کند.</string>
     <string name="notif_state_on">اعلان‌ها روشن‌اند</string>

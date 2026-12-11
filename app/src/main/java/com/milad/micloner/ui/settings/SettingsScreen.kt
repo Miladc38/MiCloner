@@ -280,7 +280,7 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
                     ShizukuSection(settings)
 
                 }
-                "advanced" -> {
+                "diagnostics" -> {
                     SectionCard(stringResource(R.string.diag_title), icon = R.drawable.ms_bug_report) {
                         Text(stringResource(R.string.diag_settings_desc), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
@@ -289,7 +289,9 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
                             Text(stringResource(R.string.diag_open))
                         }
                     }
-
+                    StorageCard()
+                }
+                "advanced" -> {
                     NameTemplateCard()
                     AdvancedPage(settings)
                     LegacyProfileCard()
@@ -399,5 +401,40 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
             },
             dismissButton = { if (rebuildable.isNotEmpty()) TextButton({ restored = null }) { Text(stringResource(R.string.later)) } },
         )
+    }
+}
+
+// v1.9.4: free up the transient build scratch (merge dirs, export/share temp). Clones and backups are untouched.
+@androidx.compose.runtime.Composable
+private fun StorageCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableStateOf(0) }
+    var working by remember { mutableStateOf(false) }
+    val bytes by produceState<Long?>(null, refresh) {
+        value = withContext(Dispatchers.IO) { com.milad.micloner.core.StorageCleanup.reclaimableBytes(ctx) }
+    }
+    SectionCard(stringResource(R.string.storage_title), icon = R.drawable.ms_storage) {
+        Text(stringResource(R.string.storage_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        val size = bytes
+        val label = if (size != null && size > 0L)
+            stringResource(R.string.storage_free_n, android.text.format.Formatter.formatShortFileSize(ctx, size))
+        else stringResource(R.string.storage_free)
+        FilledTonalButton(
+            onClick = {
+                if (working) return@FilledTonalButton
+                working = true
+                scope.launch {
+                    val freed = withContext(Dispatchers.IO) { com.milad.micloner.core.StorageCleanup.freeUp(ctx) }
+                    working = false; refresh++
+                    Toast.makeText(ctx, ctx.getString(R.string.storage_freed, android.text.format.Formatter.formatShortFileSize(ctx, freed)), Toast.LENGTH_SHORT).show()
+                }
+            },
+            shape = CircleShape, enabled = !working && (size == null || size > 0L),
+        ) {
+            Icon(painterResource(R.drawable.ms_cleaning_services), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+            Text(label)
+        }
     }
 }
