@@ -1,0 +1,532 @@
+package com.milad.micloner.rt;
+
+import android.app.Activity;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewManager;
+import android.view.Window;
+import android.view.WindowManager;
+import android.webkit.WebView;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
+import java.net.InetAddress;
+import java.net.URL;
+import java.net.URLConnection;
+import java.net.UnknownHostException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+/**
+ * v1.7.7 runtime of the "Remove ads" and "Allow screenshots" code patches (research/18).
+ *
+ * Mi Cloner's engine rewrites call sites and ad-SDK entry points in the clone's own dex so that they call these static
+ * methods instead; this class is added to the clone as its own small classesN.dex (micloner-rt.dex). Framework classes
+ * only, no AndroidX, no Kotlin: it runs inside arbitrary apps (API 21+).
+ *
+ * Rules:
+ *  - an ad request ends through the SDK's OWN failure (or dismiss) callback, posted on the main thread a moment later,
+ *    so an app that waits for an ad ("watch an ad to connect", rewarded flows) continues instead of waiting forever;
+ *  - nothing here throws into the app, except the network wrappers, which throw exactly the exception the wrapped
+ *    framework call declares (UnknownHostException / IOException) for an ad host, so the SDK takes its own error path;
+ *  - every wrapper calls the original framework method with only FLAG_SECURE (0x2000) taken out.
+ */
+public final class CloneRt {
+    private CloneRt() { }
+
+    public static final int FLAG_SECURE = 0x2000;
+    private static final String TAG = "MiClonerRt";
+    private static final String NO_FILL = "No fill";
+    private static final int NO_FILL_CODE = 3;   // AdMob ERROR_CODE_NO_FILL; harmless for other SDKs
+    private static final long DELAY_MS = 120;
+    private static Handler main;
+    private static final ArrayList<Object> remembered = new ArrayList<Object>();
+
+    private static void log(String m) { try { android.util.Log.i(TAG, m); } catch (Throwable ignored) { } }
+
+    private static void post(Runnable r) {
+        try {
+            synchronized (CloneRt.class) { if (main == null) main = new Handler(Looper.getMainLooper()); }
+            main.postDelayed(r, DELAY_MS);
+        } catch (Throwable t) { log("post: " + t); }
+    }
+
+    // =========================================================================================================
+    // Ads: failure through the SDK's own callbacks
+    // =========================================================================================================
+
+    /**
+     * Obfuscated AdMob full-screen load (InterstitialAd / RewardedAd / RewardedInterstitialAd / AppOpenAd .load): the
+     * engine found the callback's failure method [method] (onAdFailedToLoad) and the LoadAdError class [errClass] by
+     * structure. Builds LoadAdError(3, "No fill", "No fill", null, …) and calls it.
+     */
+    public static void failLoad(final Object cb, final String method, final String errClass) {
+        if (cb == null) return;
+        post(new Runnable() {
+            @Override public void run() {
+                try {
+                    Class<?> ec = Class.forName(errClass, false, cb.getClass().getClassLoader());
+                    Object err = build(ec, null, null, 0);
+                    Method m = findOne(cb.getClass(), method, ec);
+                    if (m == null) { log("failLoad: no " + method + " on " + cb.getClass().getName()); return; }
+                    m.invoke(cb, err);
+                    log("ad load ended (no fill) via " + cb.getClass().getName() + "." + method);
+                } catch (Throwable t) { log("failLoad: " + t); }
+            }
+        });
+    }
+
+    /** Calls the first of [names] ("a|b|c", in priority order) that [target] has, with built arguments. */
+    public static void failNamed(final Object target, final String names, final String hint) {
+        if (target == null) return;
+        post(new Runnable() { @Override public void run() { callFirst(target, names, hint, null); } });
+    }
+
+    /** Like [failNamed], for SDK objects that keep their listener in a field (setListener(...) then loadAd()). */
+    public static void failFields(final Object self, final String names, final String hint) {
+        if (self == null) return;
+        post(new Runnable() {
+            @Override public void run() {
+                try {
+                    IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<Object, Boolean>();
+                    if (!walk(self, self, names, hint, seen, 0)) log("failFields: no listener with " + names + " on " + self.getClass().getName());
+                } catch (Throwable t) { log("failFields: " + t); }
+            }
+        });
+    }
+
+    /** Ad SDKs with one global listener (Adivery.addGlobalListener …): kept here instead of in the SDK. */
+    public static void remember(Object listener) {
+        if (listener == null) return;
+        synchronized (remembered) { if (!remembered.contains(listener)) remembered.add(listener); }
+    }
+
+    public static void failRemembered(final String names, final String hint) {
+        post(new Runnable() {
+            @Override public void run() {
+                Object[] ls;
+                synchronized (remembered) { ls = remembered.toArray(); }
+                for (Object l : ls) callFirst(l, names, hint, null);
+            }
+        });
+    }
+
+    /** Banner / native views: the view collapses to nothing (GONE = 0 × 0) and its listener gets the failure. */
+    public static void collapse(final Object view, final String names) {
+        try {
+            if (view instanceof View) {
+                final View v = (View) view;
+                Runnable r = new Runnable() {
+                    @Override public void run() {
+                        try {
+                            v.setVisibility(View.GONE);
+                            ViewGroup.LayoutParams lp = v.getLayoutParams();
+                            if (lp != null) { lp.width = 0; lp.height = 0; v.setLayoutParams(lp); }
+                            v.setMinimumHeight(0); v.setMinimumWidth(0);
+                        } catch (Throwable ignored) { }
+                    }
+                };
+                if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else post(r);
+            }
+        } catch (Throwable ignored) { }
+        if (names != null && names.length() > 0) failFields(view, names, null);
+    }
+
+    private static boolean walk(Object self, Object o, String names, String hint, IdentityHashMap<Object, Boolean> seen, int depth) {
+        if (o == null || depth > 3 || seen.containsKey(o) || seen.size() > 400) return false;
+        seen.put(o, Boolean.TRUE);
+        if (o != self && !framework(o.getClass()) && callFirst(o, names, hint, self)) return true;
+        if (o instanceof Collection) {
+            for (Object e : ((Collection<?>) o).toArray()) if (walk(self, e, names, hint, seen, depth + 1)) return true;
+            return false;
+        }
+        if (o instanceof Map) {
+            for (Object e : ((Map<?, ?>) o).values().toArray()) if (walk(self, e, names, hint, seen, depth + 1)) return true;
+            return false;
+        }
+        if (framework(o.getClass())) return false;
+        for (Class<?> c = o.getClass(); c != null && c != Object.class && !framework(c); c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                Class<?> t = f.getType();
+                if (t.isPrimitive() || t == String.class || Modifier.isStatic(f.getModifiers()) && depth > 0) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(Modifier.isStatic(f.getModifiers()) ? null : o);
+                    if (v != null && walk(self, v, names, hint, seen, depth + 1)) return true;
+                } catch (Throwable ignored) { }
+            }
+        }
+        return false;
+    }
+
+    private static boolean framework(Class<?> c) {
+        String n = c.getName();
+        return n.startsWith("java.") || n.startsWith("javax.") || n.startsWith("android.") || n.startsWith("kotlin.")
+            || n.startsWith("kotlinx.") || n.startsWith("dalvik.") || n.startsWith("com.android.") || n.startsWith("sun.")
+            || n.startsWith("libcore.");
+    }
+
+    private static boolean callFirst(Object target, String names, String hint, Object self) {
+        if (target == null || names == null) return false;
+        for (String name : names.split("\\|")) {
+            if (name.length() == 0) continue;
+            Method m = findByName(target.getClass(), name);
+            if (m == null) continue;
+            try {
+                Class<?>[] pt = m.getParameterTypes();
+                Object[] args = new Object[pt.length];
+                boolean hinted = false;
+                for (int i = 0; i < pt.length; i++) {
+                    if (pt[i] == String.class && !hinted && hint != null) { args[i] = hint; hinted = true; continue; }
+                    args[i] = build(pt[i], self, null, 0);
+                }
+                m.setAccessible(true);
+                m.invoke(target, args);
+                log("ad ended via " + target.getClass().getName() + "." + name);
+                return true;
+            } catch (Throwable t) {
+                // the app's own callback threw: swallowed here, never re-thrown into the app
+                log("callback " + name + ": " + t);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Method findByName(Class<?> c, String name) {
+        for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
+            for (Method m : k.getDeclaredMethods()) if (m.getName().equals(name) && !Modifier.isStatic(m.getModifiers())) return m;
+            for (Class<?> i : k.getInterfaces()) { Method m = findInInterface(i, name); if (m != null) return m; }
+        }
+        return null;
+    }
+
+    private static Method findInInterface(Class<?> i, String name) {
+        for (Method m : i.getMethods()) if (m.getName().equals(name)) return m;
+        return null;
+    }
+
+    private static Method findOne(Class<?> c, String name, Class<?> arg) {
+        for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
+            for (Method m : k.getDeclaredMethods()) {
+                Class<?>[] p = m.getParameterTypes();
+                if (m.getName().equals(name) && p.length == 1 && p[0].isAssignableFrom(arg)) { m.setAccessible(true); return m; }
+            }
+        }
+        return null;
+    }
+
+    /** A harmless value of type [t]: codes = 3, text = "No fill", enums = their NO_FILL-like constant, interfaces = a proxy. */
+    static Object build(Class<?> t, Object self, String hint, int depth) {
+        if (t == int.class || t == Integer.class) return NO_FILL_CODE;
+        if (t == long.class || t == Long.class) return 0L;
+        if (t == boolean.class || t == Boolean.class) return Boolean.FALSE;
+        if (t == short.class || t == Short.class) return (short) 0;
+        if (t == byte.class || t == Byte.class) return (byte) 0;
+        if (t == float.class || t == Float.class) return 0f;
+        if (t == double.class || t == Double.class) return 0d;
+        if (t == char.class || t == Character.class) return (char) 0;
+        if (t == String.class || t == CharSequence.class) return hint != null ? hint : NO_FILL;
+        if (self != null && t.isInstance(self)) return self;
+        try {
+            if (t.isEnum()) {
+                Object[] cs = t.getEnumConstants();
+                if (cs == null || cs.length == 0) return null;
+                for (String want : new String[] { "NO_FILL", "NO_AD", "NO_ADS", "NO_FILL_ERROR", "NO_AD_AVAILABLE", "SKIPPED", "INTERNAL_ERROR" })
+                    for (Object c : cs) if (((Enum<?>) c).name().equals(want)) return c;
+                return cs[0];
+            }
+            if (t.isInterface()) {
+                return Proxy.newProxyInstance(t.getClassLoader(), new Class<?>[] { t }, new InvocationHandler() {
+                    @Override public Object invoke(Object p, Method m, Object[] a) {
+                        String n = m.getName();
+                        if (n.equals("equals")) return a != null && a.length == 1 && p == a[0];
+                        if (n.equals("hashCode")) return System.identityHashCode(p);
+                        if (n.equals("toString")) return NO_FILL;
+                        Class<?> r = m.getReturnType();
+                        if (r == void.class) return null;
+                        if (r.isPrimitive() || r == String.class || r == CharSequence.class) return build(r, null, null, 9);
+                        return null;
+                    }
+                });
+            }
+            if (depth > 2 || t.isArray() || Modifier.isAbstract(t.getModifiers()) || framework(t)) return null;
+            Constructor<?>[] cs = t.getDeclaredConstructors();
+            java.util.Arrays.sort(cs, new java.util.Comparator<Constructor<?>>() {
+                @Override public int compare(Constructor<?> a, Constructor<?> b) { return score(b) - score(a); }
+            });
+            for (Constructor<?> c : cs) {
+                try {
+                    Class<?>[] p = c.getParameterTypes();
+                    Object[] args = new Object[p.length];
+                    // nested objects (cause, ResponseInfo …) stay null: no SDK code runs while the error is built
+                    for (int i = 0; i < p.length; i++) args[i] = simple(p[i]) ? build(p[i], null, null, depth + 1) : null;
+                    c.setAccessible(true);
+                    return c.newInstance(args);
+                } catch (Throwable ignored) { }
+            }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    private static boolean simple(Class<?> t) {
+        return t.isPrimitive() || t == String.class || t == CharSequence.class || t.isEnum() || t.isInterface()
+            || t == Integer.class || t == Long.class || t == Boolean.class;
+    }
+
+    /** Prefers (int, String, String, …) constructors — the shape of AdMob's LoadAdError / AdError and most SDK errors. */
+    private static int score(Constructor<?> c) {
+        Class<?>[] p = c.getParameterTypes();
+        int s = 0;
+        if (p.length > 0 && p[0] == int.class) s += 4;
+        if (p.length > 1 && p[1] == String.class) s += 3;
+        if (p.length > 2 && p[2] == String.class) s += 2;
+        return s * 10 - p.length;
+    }
+
+    // =========================================================================================================
+    // Ads: the app's own "wait for the ad" texts and dialogs (v1.7.8, research/19)
+    // =========================================================================================================
+
+    private static final String AD_WAIT_ASSET = "micloner/rt-adwait.txt";
+    private static volatile int[] adWaitIds;
+    private static final java.util.WeakHashMap<View, Boolean> hiddenByUs = new java.util.WeakHashMap<View, Boolean>();
+
+    /** Resource ids of the app's ad-wait strings, written into the clone by the engine (assets/micloner/rt-adwait.txt). */
+    private static int[] adWaitIds(android.content.Context c) {
+        int[] ids = adWaitIds;
+        if (ids != null) return ids;
+        ArrayList<Integer> out = new ArrayList<Integer>();
+        InputStream in = null;
+        try {
+            in = c.getAssets().open(AD_WAIT_ASSET);
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(in, "UTF-8"));
+            for (String l; (l = r.readLine()) != null; ) {
+                l = l.trim();
+                if (l.startsWith("0x")) try { out.add((int) Long.parseLong(l.substring(2), 16)); } catch (NumberFormatException ignored) { }
+            }
+        } catch (Throwable t) { log("adwait ids: " + t); }
+        finally { if (in != null) try { in.close(); } catch (Throwable ignored) { } }
+        ids = new int[out.size()];
+        for (int i = 0; i < ids.length; i++) ids[i] = out.get(i);
+        adWaitIds = ids;
+        return ids;
+    }
+
+    private static String norm(CharSequence cs) { return cs == null ? "" : cs.toString().trim(); }
+
+    /** [cs] is one of the app's ad-wait strings in the current language. */
+    static boolean isAdWait(android.content.Context c, CharSequence cs) {
+        if (c == null || cs == null) return false;
+        String s = norm(cs);
+        if (s.length() == 0) return false;
+        try {
+            for (int id : adWaitIds(c)) {
+                CharSequence v = null;
+                try { v = c.getResources().getText(id); } catch (Throwable ignored) { }
+                if (v != null && s.equals(norm(v))) return true;
+            }
+        } catch (Throwable ignored) { }
+        return false;
+    }
+
+    private static boolean isAdWaitId(android.content.Context c, int id) {
+        if (c == null) return false;
+        for (int x : adWaitIds(c)) if (x == id) return true;
+        return false;
+    }
+
+    /** TextView.setText(CharSequence) in a method that loads an ad-wait string. */
+    public static void adText(final android.widget.TextView tv, CharSequence cs) {
+        if (tv == null) return;
+        tv.setText(cs);
+        try { applyAdWait(tv, isAdWait(tv.getContext(), cs)); } catch (Throwable t) { log("adText: " + t); }
+    }
+
+    /** TextView.setText(int) in a method that loads an ad-wait string. */
+    public static void adTextRes(final android.widget.TextView tv, int resId) {
+        if (tv == null) return;
+        tv.setText(resId);
+        try { applyAdWait(tv, isAdWaitId(tv.getContext(), resId) || isAdWait(tv.getContext(), tv.getText())); } catch (Throwable t) { log("adTextRes: " + t); }
+    }
+
+    /**
+     * Ad-wait text: the view goes GONE, and its parent box too when nothing else in it is visible (MaxRay's
+     * "Connecting… do not leave the screen … watching the ad" box). Re-checked once after the current frame, for apps that
+     * make the box visible after setting the text. Any other text later on the same view makes that view visible again;
+     * the box itself is left to the app, which sets it per state.
+     */
+    private static void applyAdWait(final android.widget.TextView tv, boolean adWait) {
+        if (adWait) {
+            hide(tv);
+            hideEmptyParent(tv);
+            final CharSequence now = tv.getText();
+            tv.post(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (tv.getText() != now) return;
+                        hide(tv);
+                        hideEmptyParent(tv);
+                    } catch (Throwable ignored) { }
+                }
+            });
+            log("ad-wait text hidden");
+        } else {
+            synchronized (hiddenByUs) {
+                if (hiddenByUs.remove(tv) != null && tv.getVisibility() == View.GONE) tv.setVisibility(View.VISIBLE);
+                // the box (parent) is left as the app sets it: apps show/hide it themselves around their own texts
+                Object p = tv.getParent();
+                if (p instanceof View) hiddenByUs.remove((View) p);
+            }
+        }
+    }
+
+    private static void hide(View v) {
+        if (v.getVisibility() == View.GONE) return;
+        synchronized (hiddenByUs) { hiddenByUs.put(v, Boolean.TRUE); }
+        v.setVisibility(View.GONE);
+    }
+
+    private static void hideEmptyParent(View v) {
+        Object p = v.getParent();
+        if (!(p instanceof ViewGroup)) return;
+        ViewGroup g = (ViewGroup) p;
+        if (g.getId() == android.R.id.content || !(g.getParent() instanceof ViewGroup)) return;   // never the screen itself
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View k = g.getChildAt(i);
+            if (k != v && k.getVisibility() == View.VISIBLE) return;
+        }
+        hide(g);
+    }
+
+    /** Dialog.show() in a method that loads an ad-wait string: not shown when its text is an ad-wait text. */
+    public static void adDialogShow(android.app.Dialog d) {
+        if (d == null) return;
+        boolean skip = false;
+        try {
+            if (Build.VERSION.SDK_INT >= 21) d.create();
+            Window w = d.getWindow();
+            if (w != null) skip = containsAdWait(d.getContext(), w.getDecorView(), 0);
+        } catch (Throwable t) { log("adDialogShow: " + t); }
+        if (skip) { log("ad-wait dialog not shown"); return; }
+        d.show();
+    }
+
+    /** AlertDialog.Builder.show() in a method that loads an ad-wait string. */
+    public static android.app.AlertDialog adBuilderShow(android.app.AlertDialog.Builder b) {
+        if (b == null) return null;
+        android.app.AlertDialog d;
+        try { d = b.create(); } catch (Throwable t) { return b.show(); }
+        adDialogShow(d);
+        return d;
+    }
+
+    private static boolean containsAdWait(android.content.Context c, View v, int depth) {
+        if (v == null || depth > 12) return false;
+        if (v instanceof android.widget.TextView && isAdWait(c, ((android.widget.TextView) v).getText())) return true;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) if (containsAdWait(c, g.getChildAt(i), depth + 1)) return true;
+        }
+        return false;
+    }
+
+    // =========================================================================================================
+    // Ads: network layer (only the hosts in AdHosts; every other host goes through untouched)
+    // =========================================================================================================
+
+    public static boolean isAdHost(String host) { return AdHosts.matches(host); }
+
+    public static InetAddress[] allByName(String host) throws UnknownHostException {
+        if (AdHosts.matches(host)) { log("blocked " + host); throw new UnknownHostException(host); }
+        return InetAddress.getAllByName(host);
+    }
+
+    public static InetAddress byName(String host) throws UnknownHostException {
+        if (AdHosts.matches(host)) { log("blocked " + host); throw new UnknownHostException(host); }
+        return InetAddress.getByName(host);
+    }
+
+    public static URLConnection open(URL u) throws IOException {
+        if (u != null && AdHosts.matches(u.getHost())) { log("blocked " + u.getHost()); throw new UnknownHostException(u.getHost()); }
+        return u.openConnection();
+    }
+
+    public static URLConnection open(URL u, java.net.Proxy p) throws IOException {
+        if (u != null && AdHosts.matches(u.getHost())) { log("blocked " + u.getHost()); throw new UnknownHostException(u.getHost()); }
+        return u.openConnection(p);
+    }
+
+    public static InputStream openStream(URL u) throws IOException {
+        if (u != null && AdHosts.matches(u.getHost())) { log("blocked " + u.getHost()); throw new UnknownHostException(u.getHost()); }
+        return u.openStream();
+    }
+
+    public static void loadUrl(WebView w, String url) {
+        if (url != null && AdHosts.matchesUrl(url)) { log("blocked web " + url); return; }
+        w.loadUrl(url);
+    }
+
+    public static void loadUrl(WebView w, String url, Map<String, String> headers) {
+        if (url != null && AdHosts.matchesUrl(url)) { log("blocked web " + url); return; }
+        w.loadUrl(url, headers);
+    }
+
+    // =========================================================================================================
+    // Screenshots: FLAG_SECURE and friends
+    // =========================================================================================================
+
+    public static int unsecure(int flags) { return flags & ~FLAG_SECURE; }
+
+    public static void setFlags(Window w, int flags, int mask) { w.setFlags(flags & ~FLAG_SECURE, mask); }
+
+    public static void addFlags(Window w, int flags) {
+        int f = flags & ~FLAG_SECURE;
+        if (f != 0 || flags == 0) w.addFlags(f);
+    }
+
+    public static void setAttributes(Window w, WindowManager.LayoutParams lp) {
+        if (lp != null) lp.flags &= ~FLAG_SECURE;
+        w.setAttributes(lp);
+    }
+
+    public static void addView(ViewManager wm, View v, ViewGroup.LayoutParams lp) {
+        if (lp instanceof WindowManager.LayoutParams) ((WindowManager.LayoutParams) lp).flags &= ~FLAG_SECURE;
+        wm.addView(v, lp);
+    }
+
+    public static void updateViewLayout(ViewManager wm, View v, ViewGroup.LayoutParams lp) {
+        if (lp instanceof WindowManager.LayoutParams) ((WindowManager.LayoutParams) lp).flags &= ~FLAG_SECURE;
+        wm.updateViewLayout(v, lp);
+    }
+
+    public static void setSecure(SurfaceView v, boolean secure) { v.setSecure(false); }
+
+    public static void recents(Activity a, boolean enabled) { if (Build.VERSION.SDK_INT >= 33) a.setRecentsScreenshotEnabled(true); }
+
+    public static void contentSensitivity(View v, int mode) {
+        if (Build.VERSION.SDK_INT >= 35) v.setContentSensitivity(View.CONTENT_SENSITIVITY_NOT_SENSITIVE);
+    }
+
+    /** Activity.(un)registerScreenCaptureCallback (Android 14 screenshot detection): not registered. */
+    public static void noCapture(Object activity, Object executor, Object callback) { }
+
+    public static void noCapture(Object activity, Object callback) { }
+
+    /** WindowManager.addScreenRecordingCallback (Android 15): not registered; reports "not being recorded" (0). */
+    public static int noRecording(Object wm, Object executor, Object callback) { return 0; }
+
+    public static void noRecording(Object wm, Object callback) { }
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MiCloner.StartingBase" parent="Theme.SplashScreen">
+        <!-- Never let the platform / OEM theme (HyperOS DeviceDefault) paint a box behind the icon. -->
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+    </style>
+    <item name="mc_splash_icon" type="drawable">@drawable/splash_icon_animated</item>
+</resources>

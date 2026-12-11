@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.3.1 S16: long-press the Mi Cloner icon. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="from_apk" android:enabled="true" android:icon="@drawable/sc_upload_file"
+        android:shortcutShortLabel="@string/sc_from_apk" android:shortcutLongLabel="@string/sc_from_apk">
+        <intent android:action="com.milad.micloner.SHORTCUT" android:targetPackage="com.milad.micloner" android:targetClass="com.milad.micloner.MainActivity">
+            <extra android:name="open" android:value="pick_apk" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="update_clones" android:enabled="true" android:icon="@drawable/sc_refresh"
+        android:shortcutShortLabel="@string/sc_updates" android:shortcutLongLabel="@string/sc_updates">
+        <intent android:action="com.milad.micloner.SHORTCUT" android:targetPackage="com.milad.micloner" android:targetClass="com.milad.micloner.MainActivity">
+            <extra android:name="open" android:value="updates" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="diagnostics" android:enabled="true" android:icon="@drawable/sc_bug_report"
+        android:shortcutShortLabel="@string/sc_diagnostics" android:shortcutLongLabel="@string/sc_diagnostics">
+        <intent android:action="com.milad.micloner.SHORTCUT" android:targetPackage="com.milad.micloner" android:targetClass="com.milad.micloner.MainActivity">
+            <extra android:name="open" android:value="diagnostics" />
+        </intent>
+    </shortcut>
+</shortcuts>

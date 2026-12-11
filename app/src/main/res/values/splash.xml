@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MiCloner.StartingBase" parent="Theme.SplashScreen" />
+    <!-- Below API 31 the compat splash never starts an AnimatedVectorDrawable, so show the final frame. -->
+    <item name="mc_splash_icon" type="drawable">@drawable/splash_icon_static</item>
+</resources>

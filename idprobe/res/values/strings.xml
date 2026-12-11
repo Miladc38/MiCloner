@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">ID Probe</string>
+    <string name="intro">What this app (and every app in the same clone setup) actually sees. Clone it twice in Mi Cloner with the same device profile and compare.</string>
+    <string name="copy">Copy all</string>
+    <string name="refresh">Refresh</string>
+    <string name="copied">Copied</string>
+</resources>

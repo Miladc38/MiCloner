@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- v1.4.0: used ONLY for Mi Cloner's own update check (api.github.com/repos/Miladx75/MiCloner) and the APK download. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- v1.4.1: Android 14+ update ownership of the clones Mi Cloner installs (normal permission, no prompt) -->
+    <uses-permission android:name="android.permission.ENFORCE_UPDATE_OWNERSHIP" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- v1.5.0 #49: screen time + storage per clone (usage access; granted by the user or through Shizuku/root) -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- Only apps signed with Mi Cloner's key may talk to the data helper inside clones (v1.2.0). -->
+    <permission
+        android:name="com.milad.micloner.permission.CLONE_DATA"
+        android:label="@string/data_title"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.milad.micloner.permission.CLONE_DATA" />
+
+    <application
+        android:name=".MiClonerApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:localeConfig="@xml/locales_config"
+        android:largeHeap="true"
+        android:enableOnBackInvokedCallback="true"
+        android:theme="@style/Theme.MiCloner"
+        tools:targetApi="35">
+
+        <activity
+            android:name=".MainActivity"
+            android:theme="@style/Theme.MiCloner.Starting"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+            <!-- v1.3.1 S5: bundles opened from a file manager, and APKs / bundles shared from Telegram & co. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/vnd.apkm" />
+                <data android:mimeType="application/xapk-package-archive" />
+                <data android:mimeType="application/vnd.android.apks" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+                <data android:mimeType="application/vnd.apkm" />
+                <data android:mimeType="application/xapk-package-archive" />
+                <data android:mimeType="application/vnd.android.apks" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
+
+        <!-- Launcher entry as an alias so it can be hidden inside the work-profile Sandbox. -->
+        <activity-alias
+            android:name=".Launcher"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <!-- v1.5.0 #67 alternative launcher icons (one enabled at a time; Settings → Appearance) -->
+        <activity-alias
+            android:name=".LauncherFirouzeh"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_firouzeh"
+            android:roundIcon="@mipmap/ic_launcher_firouzeh"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherZafaran"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_zafaran"
+            android:roundIcon="@mipmap/ic_launcher_zafaran"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherShab"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_shab"
+            android:roundIcon="@mipmap/ic_launcher_shab"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherAnar"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_anar"
+            android:roundIcon="@mipmap/ic_launcher_anar"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherPorcelain"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_porcelain"
+            android:roundIcon="@mipmap/ic_launcher_porcelain"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherJangal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_jangal"
+            android:roundIcon="@mipmap/ic_launcher_jangal"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <!-- Runs a clone/update queue in the foreground (overall progress notification). -->
+        <service
+            android:name=".core.CloneService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Export / import of clone app data in the foreground (progress notification). -->
+        <service
+            android:name=".core.data.AppDataService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Shizuku: receives the binder from the Shizuku app (silent install / uninstall). -->
+        <!-- v1.3.1 startup: WorkManager is initialised on demand (Configuration.Provider), off the main thread. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- Diagnostics: "Share report" hands the text file to the chosen app. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/diag_paths" />
+        </provider>
+
+        <!-- v1.3: full dex string-pool rewrite in its own process (largeHeap; an OOM only kills this helper). -->
+        <service
+            android:name=".core.DexRewriteService"
+            android:process=":dexrw"
+            android:exported="false" />
+
+
+        <!-- v1.4.0 #37: Quick Settings tile "Clone updates". -->
+        <service
+            android:name=".core.UpdatesTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_notification"
+            android:label="@string/tile_updates"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+
+        <!-- v1.4.0 #38: home-screen widget with the most recent clones. -->
+        <!-- v1.7.2 #4: retire the home-screen shortcuts of a clone that was uninstalled (exempt implicit broadcast). -->
+        <receiver
+            android:name=".core.PackageRemovedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".core.ClonesWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clones_info" />
+        </receiver>
+
+        <!-- Locked clones open through this gate (pinned shortcut): biometric / screen lock or PIN. -->
+        <activity
+            android:name=".lock.LockGateActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MiCloner.Gate"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask" />
+
+        <!-- Per-app language on Android 12 and older. -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data android:name="autoStoreLocales" android:value="true" />
+        </service>
+    </application>
+</manifest>

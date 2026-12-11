@@ -1,0 +1,8 @@
+<resources>
+    <style name="Probe" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#2E4AA8</item>
+        <item name="android:colorAccent">#14A39A</item>
+        <item name="android:statusBarColor">#2E4AA8</item>
+    </style>
+    <color name="bg">#F6F7FB</color><color name="card">#FFFFFF</color><color name="fg">#1C1E2B</color><color name="muted">#5B6075</color>
+</resources>

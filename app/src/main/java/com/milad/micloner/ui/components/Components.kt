@@ -1,0 +1,199 @@
+package com.milad.micloner.ui.components
+
+import android.graphics.Bitmap
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.milad.micloner.ui.LocalGraph
+
+/**
+ * Real app icon, rendered once at its display size and cached (memory LRU + WebP on disk).
+ * A recycled cell gets the bitmap synchronously from memory, so scrolling back never flashes a placeholder.
+ */
+@Composable
+fun AppIcon(packageName: String, size: Dp, modifier: Modifier = Modifier) {
+    val graph = LocalGraph.current
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    val bitmap by produceState(graph.apps.cachedIcon(packageName, px)?.asImageBitmap(), packageName, px) {
+        if (value == null) value = graph.apps.iconBitmap(packageName, px)?.asImageBitmap()
+    }
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        val b = bitmap
+        if (b == null) IconPlaceholder(size)
+        else Image(b, contentDescription = null, modifier = Modifier.size(size), filterQuality = FilterQuality.Medium)
+    }
+}
+
+@Composable
+fun BitmapIcon(bitmap: Bitmap?, size: Dp, modifier: Modifier = Modifier) {
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        if (bitmap == null) IconPlaceholder(size)
+        else Image(bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size))
+    }
+}
+
+/** Soft breathing tile while icons load (shimmer stand-in, no extra dependency). */
+@Composable
+fun IconPlaceholder(size: Dp) {
+    val t = rememberInfiniteTransition(label = "ph")
+    val a by t.animateFloat(0.35f, 0.7f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
+    Box(
+        Modifier.size(size * 0.86f).graphicsLayer { alpha = a }
+            .clip(RoundedCornerShape(size * 0.3f))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+    )
+}
+
+/** Two overlapping dots: "this app has a twin". */
+@Composable
+fun TwinBadge(modifier: Modifier = Modifier, count: Int = 1) {
+    val c = MaterialTheme.colorScheme
+    Box(modifier) {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(c.tertiary.copy(alpha = 0.55f)).border(1.5.dp, c.surface, CircleShape))
+        Box(Modifier.offset(x = 6.dp).size(12.dp).clip(CircleShape).background(c.tertiary).border(1.5.dp, c.surface, CircleShape))
+    }
+}
+
+/** Tonal group card in the Read You / Seal settings style. */
+@Composable
+fun SectionCard(
+    title: String?,
+    modifier: Modifier = Modifier,
+    icon: Int? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+            if (title != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (icon != null) {
+                        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                    trailing?.invoke()
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+fun SwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    icon: Int? = null,
+    enabled: Boolean = true,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+            .clickable(enabled = enabled) { onChange(!checked) }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp)) }
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+/** Package names and versions are always LTR, even inside RTL text. */
+@Composable
+fun LtrText(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Text(
+        text,
+        modifier = modifier,
+        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+fun StatusPill(text: String, container: Color, content: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier.clip(CircleShape).background(container).padding(horizontal = 10.dp, vertical = 3.dp),
+    ) { Text(text, style = MaterialTheme.typography.labelMedium, color = content, maxLines = 1, softWrap = false) }
+}
+
+@Composable
+fun SpacerH(h: Dp) = Spacer(Modifier.height(h))
+
+@Composable
+fun SpacerW(w: Dp) = Spacer(Modifier.width(w))
+
+@Composable
+fun RowCentered(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+    Row(modifier, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { content() }
+
+/**
+ * v1.7.1 #8: bottom space a scrolling list on a main tab needs so its last item clears the floating navigation bar:
+ * the system navigation bar (gesture or 3-button) + the floating bar's height + its gap + some air.
+ */
+@Composable
+fun navClearance(): Dp =
+    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 72.dp + 14.dp + 28.dp

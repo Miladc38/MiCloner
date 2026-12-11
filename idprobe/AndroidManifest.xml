@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.milad.idprobe" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <!-- So "Remove Advertising ID" in Mi Cloner has something to remove; the probe shows what Play services returns. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
+    <queries><package android:name="com.google.android.gms"/></queries>
+    <application android:label="@string/app_name" android:icon="@mipmap/ic_probe" android:theme="@style/Probe" android:allowBackup="false" android:supportsRtl="true">
+        <activity android:name=".ProbeActivity" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+    </application>
+</manifest>

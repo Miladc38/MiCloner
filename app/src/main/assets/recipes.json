@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "recipes": [
+    {
+      "id": "telegram",
+      "emoji": "✈️",
+      "title": {"en": "Telegram & forks", "fa": "تلگرام و نسخه‌های آن"},
+      "summary": {"en": "A second Telegram account that keeps its messages coming.", "fa": "یک حساب دوم تلگرام که پیام‌هایش بی‌وقفه می‌رسد."},
+      "packages": ["org.telegram.messenger", "org.telegram.messenger.web", "org.telegram.messenger.beta", "org.thunderdog.challegram", "org.thunderdog.challegram.beta",
+                   "tw.nekomimi.nekogram", "xyz.nextalone.nagram", "com.exteragram.messenger", "uz.unnarsx.cherrygram",
+                   "org.forkgram.messenger", "it.octogram.android", "org.telegram.plus", "ir.eitaa.messenger", "app.nicegram"],
+      "options": {"battery": "unrestricted", "keepDataOnUninstall": true, "noBootStart": false, "shareMenu": true, "appShortcuts": true},
+      "tips": [
+        {"en": "Telegram keeps its own background connection for new messages, so unrestricted battery keeps them on time.", "fa": "تلگرام برای پیام‌های تازه اتصال پس‌زمینهٔ خودش را دارد؛ باتری «بدون محدودیت» پیام‌ها را سر وقت می‌رساند."},
+        {"en": "Sign in with a different phone number in each clone.", "fa": "در هر نسخه با یک شمارهٔ تلفن جدا وارد شوید."},
+        {"en": "Share menu and app shortcuts stay on, so Direct Share opens the right account.", "fa": "منوی اشتراک و میان‌برها روشن می‌مانند تا اشتراک مستقیم حساب درست را باز کند."}
+      ]
+    },
+    {
+      "id": "whatsapp",
+      "emoji": "💬",
+      "title": {"en": "WhatsApp", "fa": "واتس‌اپ"},
+      "summary": {"en": "A second WhatsApp number with reliable notifications.", "fa": "یک شمارهٔ دوم واتس‌اپ با اعلان‌های مطمئن."},
+      "packages": ["com.whatsapp", "com.whatsapp.w4b"],
+      "options": {"battery": "unrestricted", "keepDataOnUninstall": true, "noBootStart": false},
+      "tips": [
+        {"en": "Register the clone with a second number; each number lives in one app.", "fa": "نسخه را با شمارهٔ دوم ثبت کنید؛ هر شماره در یک برنامه می‌ماند."},
+        {"en": "The clone starts empty. Restore a chat backup from inside WhatsApp if you have one.", "fa": "نسخه خالی شروع می‌شود. اگر پشتیبان گفت‌وگو دارید، از داخل خود واتس‌اپ بازیابی کنید."},
+        {"en": "Unrestricted battery lets calls and messages wake the clone.", "fa": "باتری «بدون محدودیت» اجازه می‌دهد تماس‌ها و پیام‌ها نسخه را بیدار کنند."}
+      ]
+    },
+    {
+      "id": "instagram",
+      "emoji": "📸",
+      "title": {"en": "Instagram & Threads", "fa": "اینستاگرام و تردز"},
+      "summary": {"en": "A separate session with less tracking in the background.", "fa": "یک نشست جدا با ردیابی کمتر در پس‌زمینه."},
+      "packages": ["com.instagram.android", "com.instagram.lite", "com.instagram.barcelona"],
+      "options": {"analyticsOff": true, "hideOtherApps": true, "noBootStart": true},
+      "tips": [
+        {"en": "The clone keeps its own login, cache and feed, separate from the original.", "fa": "نسخه ورود، حافظهٔ موقت و فید خودش را جدا از برنامهٔ اصلی نگه می‌دارد."},
+        {"en": "Built-in analytics are turned off and the clone can't list your other apps.", "fa": "آمارگیری داخلی خاموش است و نسخه نمی‌تواند فهرست برنامه‌های دیگرتان را ببیند."}
+      ]
+    },
+    {
+      "id": "facebook",
+      "emoji": "👥",
+      "title": {"en": "Facebook & Messenger", "fa": "فیس‌بوک و مسنجر"},
+      "summary": {"en": "Another account that stays quiet until you open it.", "fa": "یک حساب دیگر که تا بازش نکنید ساکت می‌ماند."},
+      "packages": ["com.facebook.katana", "com.facebook.lite", "com.facebook.orca", "com.facebook.mlite"],
+      "options": {"analyticsOff": true, "hideOtherApps": true, "noBootStart": true},
+      "tips": [
+        {"en": "No start at boot keeps it from running in the background after a restart.", "fa": "«بدون اجرا هنگام روشن شدن» نمی‌گذارد پس از راه‌اندازی دوباره در پس‌زمینه اجرا شود."},
+        {"en": "Turn on the tracker cleanup in Privacy for even less background work.", "fa": "برای کار پس‌زمینهٔ کمتر، پاک‌سازی ردیاب‌ها را هم در بخش حریم خصوصی روشن کنید."}
+      ]
+    },
+    {
+      "id": "signal",
+      "emoji": "🔵",
+      "title": {"en": "Signal", "fa": "سیگنال"},
+      "summary": {"en": "A second private number with messages on time.", "fa": "یک شمارهٔ خصوصی دوم با پیام‌های سر وقت."},
+      "packages": ["org.thoughtcrime.securesms", "im.molly.app"],
+      "options": {"battery": "unrestricted", "keepDataOnUninstall": true, "noAutofill": true, "hideRecentsPreview": true},
+      "tips": [
+        {"en": "Signal keeps its own connection open for messages; unrestricted battery helps it stay connected.", "fa": "سیگنال برای پیام‌ها اتصال خودش را باز نگه می‌دارد؛ باتری «بدون محدودیت» کمک می‌کند وصل بماند."},
+        {"en": "Recents shows a blank card and the keyboard doesn't learn what you type.", "fa": "صفحهٔ اخیر کارت خالی نشان می‌دهد و صفحه‌کلید چیزی از نوشته‌هایتان یاد نمی‌گیرد."}
+      ]
+    },
+    {
+      "id": "messengers",
+      "emoji": "📨",
+      "title": {"en": "Messenger", "fa": "پیام‌رسان"},
+      "summary": {"en": "A second account that receives messages in the background.", "fa": "یک حساب دوم که پیام‌ها را در پس‌زمینه دریافت می‌کند."},
+      "packages": ["ir.nasim", "ir.resaneh1.iptv", "mobi.mmdt.ottplus", "jp.naver.line.android", "com.viber.voip", "com.discord",
+                   "com.skype.raider", "com.kakao.talk", "com.tencent.mm", "im.vector.app", "chat.simplex.app"],
+      "options": {"battery": "unrestricted", "keepDataOnUninstall": true, "noBootStart": false},
+      "tips": [
+        {"en": "Unrestricted battery keeps the connection for new messages.", "fa": "باتری «بدون محدودیت» اتصال پیام‌های تازه را نگه می‌دارد."},
+        {"en": "Sign in with your second account right after the first start.", "fa": "بلافاصله پس از اولین اجرا با حساب دومتان وارد شوید."}
+      ]
+    },
+    {
+      "id": "short-video",
+      "emoji": "🎬",
+      "title": {"en": "TikTok & short video", "fa": "تیک‌تاک و ویدیوی کوتاه"},
+      "summary": {"en": "A second profile with less data leaving your phone.", "fa": "یک پروفایل دوم با دادهٔ کمتری که از گوشی بیرون می‌رود."},
+      "packages": ["com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go", "com.google.android.apps.youtube.creator", "com.snapchat.android", "com.likee.video", "video.like"],
+      "options": {"analyticsOff": true, "hideOtherApps": true, "noBootStart": true},
+      "tips": [
+        {"en": "The clone can't read your list of installed apps and its analytics are off.", "fa": "نسخه فهرست برنامه‌های نصب‌شده را نمی‌بیند و آمارگیری‌اش خاموش است."}
+      ]
+    },
+    {
+      "id": "social",
+      "emoji": "🐦",
+      "title": {"en": "Social apps", "fa": "شبکه‌های اجتماعی"},
+      "summary": {"en": "A separate account with lighter background activity.", "fa": "یک حساب جدا با فعالیت پس‌زمینهٔ سبک‌تر."},
+      "packages": ["com.twitter.android", "com.reddit.frontpage", "com.linkedin.android", "com.pinterest", "com.bsky.app", "org.joinmastodon.android", "com.tumblr"],
+      "options": {"analyticsOff": true, "noBootStart": true},
+      "tips": [
+        {"en": "Each clone keeps its own login, so switching accounts is one tap on the home screen.", "fa": "هر نسخه ورود خودش را دارد؛ جابه‌جایی بین حساب‌ها یک لمس روی صفحهٔ اصلی است."}
+      ]
+    },
+    {
+      "id": "browser",
+      "emoji": "🧭",
+      "title": {"en": "Private browser", "fa": "مرورگر خصوصی"},
+      "summary": {"en": "A second browser with its own cookies that leaves fewer traces.", "fa": "یک مرورگر دوم با کوکی‌های خودش که ردّ کمتری می‌گذارد."},
+      "packages": ["org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.focus", "org.mozilla.klar",
+                   "com.brave.browser", "com.kiwibrowser.browser", "com.duckduckgo.mobile.android", "org.torproject.torbrowser",
+                   "com.opera.browser", "com.microsoft.emmx", "com.vivaldi.browser"],
+      "options": {"noAutofill": true, "hideRecentsPreview": true, "clearNotifsOnExit": true},
+      "tips": [
+        {"en": "Logins and cookies stay inside the clone, separate from your main browser.", "fa": "ورودها و کوکی‌ها جدا از مرورگر اصلی، داخل نسخه می‌مانند."},
+        {"en": "Want a clean slate every time? Turn on Incognito in Behaviour.", "fa": "هر بار شروعی پاک می‌خواهید؟ «ناشناس» را در بخش رفتار روشن کنید."}
+      ]
+    },
+    {
+      "id": "music",
+      "emoji": "🎧",
+      "title": {"en": "Music & podcasts", "fa": "موسیقی و پادکست"},
+      "summary": {"en": "A second account that keeps playing with the screen off.", "fa": "یک حساب دوم که با صفحهٔ خاموش هم پخش را ادامه می‌دهد."},
+      "packages": ["com.spotify.music", "deezer.android.app", "com.soundcloud.android", "com.aspiro.tidal", "au.com.shiftyjelly.pocketcasts", "com.google.android.apps.youtube.music"],
+      "options": {"battery": "unrestricted", "analyticsOff": true},
+      "tips": [
+        {"en": "Unrestricted battery stops playback from pausing in the background.", "fa": "باتری «بدون محدودیت» نمی‌گذارد پخش در پس‌زمینه متوقف شود."}
+      ]
+    },
+    {
+      "id": "games",
+      "emoji": "🎮",
+      "title": {"en": "Games", "fa": "بازی"},
+      "summary": {"en": "A second game account, full screen, with the screen kept on.", "fa": "حساب دوم بازی، تمام‌صفحه و با صفحهٔ همیشه روشن."},
+      "packages": ["com.mojang.minecraftpe", "com.tencent.ig", "com.pubg.imobile", "com.pubg.krmobile", "com.activision.callofduty.shooter",
+                   "com.garena.game.codm", "com.dts.freefireth", "com.dts.freefiremax", "com.roblox.client", "com.king.candycrushsaga", "com.innersloth.spacemafia"],
+      "prefixes": ["com.supercell.", "com.miHoYo.", "com.HoYoverse.", "com.ea.gp.", "com.gameloft.android."],
+      "options": {"keepScreenOn": true, "fullscreen": true, "cutout": true, "dropAbis": true},
+      "tips": [
+        {"en": "Link the clone to a different game account (Supercell ID, Google Play Games, etc.).", "fa": "نسخه را به یک حساب بازی دیگر وصل کنید (Supercell ID، Google Play Games و …)."},
+        {"en": "Large games download extra files after the first start; keep Wi-Fi on.", "fa": "بازی‌های بزرگ پس از اولین اجرا فایل‌های اضافه دانلود می‌کنند؛ وای‌فای را روشن نگه دارید."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">کاوشگر شناسه</string>
+    <string name="intro">آنچه این برنامه واقعاً می‌بیند. آن را دو بار در Mi Cloner با یک پروفایل دستگاه کلون کنید و خروجی‌ها را مقایسه کنید.</string>
+    <string name="copy">کپی همه</string>
+    <string name="refresh">تازه‌سازی</string>
+    <string name="copied">کپی شد</string>
+</resources>

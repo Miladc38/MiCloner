@@ -1,0 +1,44 @@
+# Gradle / build
+.gradle/
+.kotlin/
+build/
+**/build/
+out/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local config
+local.properties
+*.iml
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Signing material — never commit
+keystore/
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+release.properties
+signing.properties
+keystore.properties
+
+# Build outputs (source assets/test fixtures are whitelisted below)
+*.apk
+*.aab
+*.apks
+*.ap_
+*.dex
+!app/src/main/assets/probe/idprobe.apk
+!engine/src/test/resources/*.apk
+output-metadata.json
+
+# Python / misc
+__pycache__/
+*.pyc
+*.log

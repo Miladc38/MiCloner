@@ -1,0 +1,10 @@
+# v1.3.1 cold start: ask ART to pre-compile Mi Cloner's own startup code (Compose libraries ship their own rules).
+HSPLcom/milad/micloner/MiClonerApp;->**(**)**
+HSPLcom/milad/micloner/MainActivity**;->**(**)**
+HSPLcom/milad/micloner/ui/**;->**(**)**
+HSPLcom/milad/micloner/core/AppGraph;->**(**)**
+HSPLcom/milad/micloner/core/InstalledApps**;->**(**)**
+HSPLcom/milad/micloner/data/**;->**(**)**
+Lcom/milad/micloner/ui/**;
+Lcom/milad/micloner/core/**;
+Lcom/milad/micloner/data/**;

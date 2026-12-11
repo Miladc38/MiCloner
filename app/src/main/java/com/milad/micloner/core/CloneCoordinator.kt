@@ -1,0 +1,639 @@
+package com.milad.micloner.core
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.core.content.ContextCompat
+import com.milad.micloner.data.CloneRecord
+import com.milad.micloner.engine.CloneEngine
+import com.milad.micloner.engine.CloneEvent
+import com.milad.micloner.engine.CloneRequest
+import com.milad.micloner.engine.CloneStep
+import com.milad.micloner.engine.ManifestTweaks
+import com.milad.micloner.installer.InstallState
+import com.milad.micloner.installer.PendingConfirm
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Everything the editor decided; enough to build (and later rebuild) a clone. */
+data class CloneParams(
+    val sourcePackage: String,
+    val sourceLabel: String,
+    val sourceApks: List<File>,
+    val sourceVersionCode: Long,
+    val sourceVersionName: String?,
+    val clonePackage: String,
+    val index: Int,
+    val label: String,
+    /** Final 192px launcher icon, or null to keep the original icon. */
+    val icon: Bitmap?,
+    val removedPermissions: Set<String>,
+    val tweaks: ManifestTweaks,
+    val fromFile: Boolean = false,
+    val isUpdate: Boolean = false,
+    val groupId: String? = null,
+    /** null, [CloneRecord.LOCK_BIOMETRIC] or [CloneRecord.LOCK_PIN]. */
+    val lock: String? = null,
+    val styleJson: String? = null,
+    /** Inject the data export/import helper (Android 9+). */
+    val dataHelper: Boolean = true,
+    /**
+     * Batch clones: icon rendered lazily at build time from this base bitmap + [styleJson]
+     * (keeps memory flat for hundreds of clones and lets a resumed queue rebuild icons).
+     */
+    val iconBase: File? = null,
+    /** A pre-rendered final icon on disk (resumed queue). */
+    val iconFile: File? = null,
+    /** v1.3: same-length "compatible" package name (new clones; the engine may pick the next candidate). */
+    val compatName: Boolean = false,
+    /** v1.3: classified rewrite of package-derived strings (research/07 A.5). */
+    val deepRewrite: Boolean = false,
+    /** v1.3: sign with the clone's own key ([keyId], created on first build when null). false = shared key. */
+    val ownKey: Boolean = false,
+    val keyId: String? = null,
+    /** v1.3 device profile: a fixed profile (rebuilds) … */
+    val identityJson: String? = null,
+    /** … or one to generate at build time: brand key + marketing name (null = random model of the brand). */
+    val profileBrand: String? = null,
+    val profileModel: String? = null,
+    /** v1.3 aggressive: same-length package patch in native libraries (experimental). */
+    val patchNativeLibs: Boolean = false,
+    /** v1.3 clone-menu options (research/08). */
+    val options: CloneOptions = CloneOptions.NEW,
+    /** Filled after the build: the engine's package mode (diagnostics / record). */
+    val packageModeOut: String? = null,
+    /** v1.3.2: the clone's stable id (kept across rebuilds; new clones get one at build time). */
+    val cloneId: String? = null,
+    /** v1.3.2: SHA-256 of the signing certificate + key kind, filled at build time. */
+    val keySha256: String? = null,
+    val keyKind: String? = null,
+    /** v1.4.1 tags (kept on rebuild; the existing record's tags win). */
+    val tags: List<String> = emptyList(),
+)
+
+enum class JobPhase { QUEUED, BUILDING, INSTALLING, WAITING_USER, DONE, FAILED }
+
+data class CloneJobState(
+    val params: CloneParams,
+    val phase: JobPhase = JobPhase.BUILDING,
+    val progress: Float = 0f,
+    val step: CloneStep = CloneStep.PREPARE,
+    /** Error code (see strings `err_*`) and raw message. */
+    val errorCode: String? = null,
+    val errorDetail: String? = null,
+    /** v1.7.7 what "Remove ads" / "Allow screenshots" did in this build (null = not asked for). */
+    val code: CodePatchResult? = null,
+) {
+    val finished get() = phase == JobPhase.DONE || phase == JobPhase.FAILED
+}
+
+/** v1.7.7 short build result of the code patches, shown on the progress screen and kept in the diagnostics. */
+data class CodePatchResult(
+    val adsAsked: Boolean,
+    val shotsAsked: Boolean,
+    /** network display names found in the app. */
+    val networks: List<String>,
+    val adEntries: Int,
+    val adComponents: Int,
+    val shotSites: Int,
+    /** "applied" / "nothing to patch" / "skipped: …" / "incomplete: …". */
+    val status: String,
+    /** v1.7.8: the app's own "wait for the ad" box/dialog call sites routed so it is not shown. */
+    val adWaitSites: Int = 0,
+) {
+    val ok get() = status == "applied" || status == "nothing to patch"
+}
+
+enum class BatchKind { CREATE, UPDATE, RESTORE }
+
+/** A queue of clone builds run one after another (batch clone, "update clones", restore). */
+data class BatchState(
+    val kind: BatchKind,
+    val items: List<CloneJobState>,
+    val current: Int,
+    val finished: Boolean = false,
+) {
+    val overall: Float get() = if (items.isEmpty()) 1f else items.sumOf { (if (it.finished) 1f else it.progress).toDouble() }.toFloat() / items.size
+    val doneCount get() = items.count { it.phase == JobPhase.DONE }
+    val failedCount get() = items.count { it.phase == JobPhase.FAILED }
+    val isSingle get() = items.size == 1
+}
+
+/**
+ * Runs engine -> installer -> repository. Work is a sequential queue: each install needs its own confirmation
+ * without root, so the next session is only created after the previous one finished. Updates of clones we
+ * installed are silent on Android 12+ (USER_ACTION_NOT_REQUIRED, Mi Cloner is the installer of record).
+ */
+class CloneCoordinator(private val graph: AppGraph) {
+    private val _batch = MutableStateFlow<BatchState?>(null)
+    val batch: StateFlow<BatchState?> = _batch.asStateFlow()
+    private val _job = MutableStateFlow<CloneJobState?>(null)
+    /** The item currently running (or the last one), for the single-clone hero screen. */
+    val job: StateFlow<CloneJobState?> = _job.asStateFlow()
+    private var running: Job? = null
+
+    val isBusy: Boolean get() = _batch.value?.finished == false
+
+    /** An unfinished queue saved before the process died (resume card). */
+    private val _resumable = MutableStateFlow<Int>(0)
+    val resumable: StateFlow<Int> = _resumable.asStateFlow()
+
+    /** Base icon bitmaps of batch clones (rendered per clone at build time). */
+    fun saveBatchBase(bmp: Bitmap): File? = runCatching {
+        File(File(queueDir, "base").apply { mkdirs() }, "base-${System.nanoTime()}.png").also { it.writeBytes(IconRenderer.toPng(bmp)) }
+    }.getOrNull()
+
+    private val queueDir get() = File(graph.context.filesDir, "queue").apply { mkdirs() }
+    private val queueFile get() = File(queueDir, "queue.json")
+
+    init {
+        graph.scope.launch(Dispatchers.IO) { _resumable.value = runCatching { QueueStore.load(queueFile)?.second?.size ?: 0 }.getOrDefault(0) }
+    }
+
+    fun start(params: CloneParams) = startBatch(listOf(params), if (params.isUpdate) BatchKind.UPDATE else BatchKind.CREATE)
+
+    fun startBatch(list: List<CloneParams>, kind: BatchKind) {
+        if (list.isEmpty()) return
+        running?.cancel()
+        _resumable.value = 0
+        val items = list.map { CloneJobState(it, phase = JobPhase.QUEUED) }
+        _batch.value = BatchState(kind, items, 0)
+        _job.value = items.first()
+        runCatching {
+            ContextCompat.startForegroundService(graph.context, Intent(graph.context, CloneService::class.java))
+        }
+        running = graph.scope.launch {
+            withContext(Dispatchers.IO) { persist(kind, list) }
+            for (i in list.indices) {
+                _batch.update { it?.copy(current = i) }
+                setItem(i) { it.copy(phase = JobPhase.BUILDING) }
+                try {
+                    run(i, list[i])
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (t: Throwable) {
+                    setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = "engine_io", errorDetail = t.message) }
+                } catch (oom: OutOfMemoryError) {
+                    setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = "engine_io", errorDetail = "out of memory") }
+                }
+                // Remaining work survives a process death (resume card on next start).
+                withContext(Dispatchers.IO) { persist(kind, list.subList(i + 1, list.size)) }
+            }
+            _batch.update { it?.copy(finished = true) }
+            withContext(Dispatchers.IO) { clearQueue() }
+            graph.updates.refreshAsync()
+        }
+    }
+
+
+    fun cancel() {
+        running?.cancel(); running = null
+        PendingConfirm.clear()
+        _batch.value = null; _job.value = null
+        graph.scope.launch(Dispatchers.IO) { clearQueue() }
+    }
+
+    /** Continues a queue interrupted by a process death. */
+    fun resume(): Boolean {
+        val (kind, list) = runCatching { QueueStore.load(queueFile) }.getOrNull() ?: return false
+        val fresh = list.mapNotNull { p ->
+            if (p.fromFile) p.takeIf { f -> f.sourceApks.all { it.canRead() } }
+            else graph.apps.get(p.sourcePackage)?.let { app -> p.copy(sourceApks = app.apkFiles, sourceVersionCode = app.versionCode, sourceVersionName = app.versionName) }
+        }
+        if (fresh.isEmpty()) { discardResume(); return false }
+        startBatch(fresh, kind)
+        return true
+    }
+
+    fun discardResume() {
+        _resumable.value = 0
+        graph.scope.launch(Dispatchers.IO) { clearQueue() }
+    }
+
+    private fun persist(kind: BatchKind, rest: List<CloneParams>) {
+        runCatching {
+            if (rest.isEmpty()) { clearQueue(); return }
+            QueueStore.save(queueFile, queueDir, kind, rest)
+        }
+    }
+
+    private fun clearQueue() {
+        runCatching { queueDir.listFiles()?.forEach { if (it.name != "base") it.deleteRecursively() } }
+        runCatching { File(queueDir, "base").listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 7L * 24 * 3600 * 1000) it.delete() } }
+    }
+
+    fun clear() {
+        if (_batch.value?.finished != false) { _batch.value = null; _job.value = null }
+    }
+
+    /** Retry only the failed items of the last batch. */
+    fun retryFailed() {
+        val b = _batch.value ?: return
+        startBatch(b.items.filter { it.phase == JobPhase.FAILED }.map { it.params }, b.kind)
+    }
+
+    private fun setItem(i: Int, f: (CloneJobState) -> CloneJobState) {
+        _batch.update { b ->
+            if (b == null || i !in b.items.indices) b
+            else b.copy(items = b.items.toMutableList().also { it[i] = f(it[i]) })
+        }
+        _batch.value?.items?.getOrNull(i)?.let { _job.value = it }
+    }
+
+    private fun fail(i: Int, code: String, detail: String?) {
+        _batch.value?.items?.getOrNull(i)?.params?.clonePackage?.let { FollowUpPending.failed(graph.context, it) }
+        setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = code, errorDetail = detail) }
+    }
+
+    private suspend fun run(i: Int, p0: CloneParams) {
+        var p = p0
+        val ctx = graph.context
+        val pm = ctx.packageManager
+        // ---- signing key (v1.3.2 fixed keys): own = derived from the FINAL package name, shared = fixed; an installed
+        // clone is always rebuilt with the key that signed it (old 1.0–1.3.1 key while we still hold it)
+        val installedFp = withContext(Dispatchers.IO) { if (isInstalledNow(p.clonePackage)) graph.recovery.installedCertSha(p.clonePackage) else null }
+        val resolved = withContext(Dispatchers.IO) { runCatching { graph.cloneKeys.resolve(p.clonePackage, p.ownKey, installedFp) } }
+            .onFailure { DiagnosticsLog.event(ctx, "key", "${p.clonePackage}: ${it.message}", it) }.getOrNull()
+        if (resolved == null) {
+            withContext(Dispatchers.IO) { graph.clones.update(p.clonePackage) { it.copy(keyMissing = true) } }
+            fail(i, "key_missing", "the installed clone is signed with an old key Mi Cloner no longer has — rebuild it once"); return
+        }
+        val key = resolved.key
+        val keyId = resolved.keyId
+        // own fixed key + not installed yet: the engine may still pick another compatible package name → key follows it
+        val ownFixed = keyId == com.milad.micloner.engine.FixedKeys.OWN_ID && installedFp == null
+        p = p.copy(keyId = keyId)
+        val existing0 = withContext(Dispatchers.IO) { graph.clones.snapshot().firstOrNull { it.clonePackage == p.clonePackage } }
+        p = p.copy(
+            cloneId = p.cloneId ?: existing0?.cloneId ?: java.util.UUID.randomUUID().toString().replace("-", "").take(16),
+            keySha256 = com.milad.micloner.engine.CloneMarker.normFp(key.sha256), keyKind = resolved.kind,
+        )
+
+        // ---- device profile: fixed (refreshed to this phone's Android release) or generated unique now
+        val identity = try {
+            withContext(Dispatchers.IO) {
+                p.identityJson?.let(com.milad.micloner.engine.DeviceIdentity::fromJson)
+                    ?.let { com.milad.micloner.core.identity.IdentityRegistry.refresh(ctx, it) }
+                    ?: p.profileBrand?.let { b ->
+                        com.milad.micloner.core.identity.IdentityRegistry.generate(graph, b, p.profileModel, exceptPackage = if (p.isUpdate) p.clonePackage else null)
+                    }
+            }
+        } catch (t: Throwable) { DiagnosticsLog.event(ctx, "identity", "${p.clonePackage}: ${t.message}", t); fail(i, "identity", t.message); return }
+        p = p.copy(identityJson = identity?.toJson(), profileBrand = null, profileModel = null)
+
+        val iconBitmap = withContext(Dispatchers.Default) { resolveIcon(p) }
+        // v1.3.1 S9: adaptive + monochrome layers when the clone uses the launcher's shape and the original icon is adaptive
+        val layers = if (iconBitmap == null) null else withContext(Dispatchers.Default) {
+            runCatching {
+                IconStyle.fromJson(p.styleJson)?.takeIf { it.wantsAdaptive }?.let { st -> IconRenderer.adaptiveLayers(sourceIconDrawable(p), st) }
+            }.onFailure { DiagnosticsLog.event(ctx, "icon", "adaptive layers: ${it.message}", it) }.getOrNull()
+        }
+        val icon = iconBitmap?.let { IconRenderer.densityPngs(it, layers) }
+        val opts = p.options
+        val needStub = p.dataHelper || identity != null || opts.needsStub
+        val stub = if (needStub) withContext(Dispatchers.IO) { com.milad.micloner.core.data.HostIdentity.dataStubSpec(ctx) } else null
+
+        // ---- package name candidates (new clones with a compatible name)
+        val candidates = if (p.compatName && !p.isUpdate) withContext(Dispatchers.IO) {
+            val recorded = graph.clones.clones.first().mapTo(HashSet()) { it.clonePackage }
+            fun free(n: String) = n !in recorded && !isInstalledNow(n)
+            val list = com.milad.micloner.engine.CompatPackageName.candidates(p.sourcePackage).filter(::free)
+            (listOf(p.clonePackage).filter { free(it) && it in list } + list).distinct()
+        } else emptyList()
+        if (candidates.isNotEmpty() && candidates.first() != p.clonePackage) p = p.copy(clonePackage = candidates.first())
+        val markerParams = p
+        val groupJson = withContext(Dispatchers.IO) { markerParams.groupId?.let { gid -> graph.groups.groups.first().firstOrNull { it.id == gid }?.toJson()?.toString() } }
+        val markerIcon = iconBitmap?.let { runCatching { IconRenderer.toPng(it) }.getOrNull() }
+
+        val request = CloneRequest(
+            sourceApks = p.sourceApks,
+            newPackage = p.clonePackage,
+            label = p.label,
+            icon = icon,
+            removePermissions = p.removedPermissions + opts.permissionRemovals(),
+            tweaks = opts.applyTo(p.tweaks, p.sourceVersionCode).copy(hideLauncher = p.lock != null || opts.hideIcon || opts.disguiseActive, disabledComponents = opts.disabledComponents),
+            manifestOnly = opts.manifestOnly && !opts.loader,
+            loaderMode = opts.loader && stub != null,
+            loaderDex = if (opts.loader) com.milad.micloner.core.data.HostIdentity.loaderDex(ctx) else null,
+            sharedUserMode = opts.sharedUser,
+            stubProps = opts.stubProps(),
+            dropAbis = opts.abisToDrop(),
+            dataStub = stub,
+            stubProvider = p.dataHelper,
+            identityJson = identity?.toJson(),
+            authorityTaken = { a -> runCatching { pm.resolveContentProvider(a, 0) != null }.getOrDefault(false) },
+            packageCandidates = candidates,
+            deepRewrite = p.deepRewrite,
+            fullDexRewriter = { input, output, map -> DexRewriteService.rewrite(ctx, input, output, map) },
+            codePatch = if (!opts.wantsCodePatch) null else com.milad.micloner.core.data.HostIdentity.rtDex(ctx)?.let { rt ->
+                com.milad.micloner.engine.CodePatchSpec(
+                    removeAds = opts.removeAds, allowShots = opts.allowScreenshots && !opts.noScreenshots, rtDex = rt,
+                    patcher = { input, output, plan -> DexRewriteService.codePatch(ctx, input, output, plan) },
+                )
+            },
+            bypassSignature = opts.bypassSignatureCheck,
+            removePairip = opts.removePairipLicense,
+            packageExists = { n -> isInstalledNow(n) },
+            patchNativeLibs = p.patchNativeLibs,
+            markerId = p.cloneId,
+            markerJson = { finalPkg ->
+                val now = System.currentTimeMillis()
+                val rec = recordOf(markerParams.copy(clonePackage = finalPkg), null, existing0, now)
+                com.milad.micloner.engine.CloneManifest(
+                    cloneId = markerParams.cloneId!!, clonePackage = finalPkg, sourcePackage = markerParams.sourcePackage,
+                    label = markerParams.label, engineVersion = com.milad.micloner.engine.ENGINE_VERSION,
+                    createdAt = rec.createdAt, updatedAt = now,
+                    keySha256 = if (ownFixed) com.milad.micloner.engine.CloneMarker.normFp(com.milad.micloner.engine.FixedKeys.forPackage(finalPkg).sha256) else markerParams.keySha256,
+                    keyId = markerParams.keyId, keyKind = markerParams.keyKind,
+                    record = rec.toCloneJson().toString(), group = groupJson,
+                    writer = "Mi Cloner " + com.milad.micloner.BuildConfigShim.versionName(ctx),
+                ).toJson()
+            },
+            markerIcon = markerIcon,
+            signingKeyFor = if (ownFixed) { n -> com.milad.micloner.engine.FixedKeys.forPackage(n) } else null,
+        )
+        if (p.sourceApks.any { !it.canRead() }) { fail(i, "source", p.sourceApks.joinToString { it.path }); return }
+
+        var outputs: List<File>? = null
+        var timings: Map<String, Long> = emptyMap()
+        var cachedAnalysis = false
+        val started = System.currentTimeMillis()
+        CloneEngine(key).clone(request, graph.workDir).collect { ev ->
+            when (ev) {
+                is CloneEvent.Progress -> setItem(i) { it.copy(progress = ev.fraction * 0.8f, step = ev.step) }
+                is CloneEvent.Finished -> {
+                    outputs = ev.result.apks
+                    ev.result.report.identityProfile = identity?.let { "${it.brandKey} ${it.marketingName} (${it.build["MODEL"]})" }
+                    if (ev.result.newPackage != p.clonePackage) {
+                        p = p.copy(clonePackage = ev.result.newPackage)
+                        if (ownFixed) p = p.copy(keySha256 = com.milad.micloner.engine.CloneMarker.normFp(com.milad.micloner.engine.FixedKeys.forPackage(ev.result.newPackage).sha256))
+                    }
+                    p = p.copy(packageModeOut = ev.result.report.packageMode)
+                    if (request.codePatch == null && opts.removeAds) {
+                        // the runtime dex was not available: nothing was patched, so the switch is not recorded as on
+                        setItem(i) { it.copy(code = CodePatchResult(true, false, emptyList(), 0, ev.result.report.adComponentsDisabled, 0, "skipped: runtime missing")) }
+                        p = p.copy(options = p.options.copy(removeAds = false))
+                    }
+                    if (request.codePatch != null) {
+                        val rep = ev.result.report
+                        val res = CodePatchResult(opts.removeAds, opts.allowScreenshots && !opts.noScreenshots,
+                            rep.adNetworksFound.keys.map { com.milad.micloner.engine.AdRules.BY_ID[it]?.name ?: it },
+                            rep.adPatched.values.sum(), rep.adComponentsDisabled, rep.shotSites, rep.codePatch, rep.adWaitSites)
+                        setItem(i) { it.copy(code = res) }
+                        // a code patch that did not get through is not recorded as on (the switch shows what really applies)
+                        if (!res.ok) p = p.copy(options = p.options.copy(removeAds = false))
+                    }
+                    timings = LinkedHashMap(ev.result.report.timings); cachedAnalysis = ev.result.report.analysisCached
+                    val extra = "signing: " + resolved.kind + (keyId?.let { " ($it)" } ?: "") + "\n"
+                        .plus(if (request.codePatch == null && opts.wantsCodePatch) "code patches: NOT applied (runtime missing)\n" else "")
+                    DiagnosticsLog.build(ctx, p.clonePackage, p.sourcePackage, ev.result.report.log, null, System.currentTimeMillis() - started, ev.result.report.summary() + extra)
+                }
+                is CloneEvent.Failed -> {
+                    DiagnosticsLog.build(ctx, p.clonePackage, p.sourcePackage, emptyList(), ev.error, System.currentTimeMillis() - started)
+                    fail(i, "engine_" + ev.error.kind.name.lowercase(), ev.error.message)
+                }
+            }
+        }
+        val apks = outputs ?: return
+        val pFinal = p
+        val previousOptions = withContext(Dispatchers.IO) { graph.clones.clones.first().firstOrNull { it.clonePackage == pFinal.clonePackage }?.optionsJson?.let(CloneOptions::fromJson) }
+        setItem(i) { it.copy(params = pFinal, phase = JobPhase.INSTALLING, progress = 0.8f) }
+        val installStarted = System.currentTimeMillis()
+        // v1.3.2 S14: keep the currently installed version for rollback (one copy per clone)
+        if (pFinal.isUpdate && isInstalledNow(pFinal.clonePackage) && graph.settings.settings.first().keepRollback) {
+            withContext(Dispatchers.IO) { runCatching { Rollback.save(graph, pFinal.clonePackage) }.onFailure { DiagnosticsLog.event(ctx, "rollback", "copy failed: ${it.message}", it) } }
+        }
+        try {
+            installFlow(apks, pFinal.clonePackage).collect { st ->
+                when (st) {
+                    is InstallState.Writing -> setItem(i) { it.copy(progress = 0.8f + st.fraction * 0.15f) }
+                    InstallState.WaitingForUser -> setItem(i) { it.copy(phase = JobPhase.WAITING_USER, progress = 0.95f) }
+                    is InstallState.Success -> {
+                        // v1.5.0 #80 build timings (engine steps + install) for Diagnostics
+                        BuildTimings.add(ctx, pFinal.clonePackage, pFinal.label, timings + ("install" to System.currentTimeMillis() - installStarted), cachedAnalysis)
+                        saveRecord(pFinal.copy(icon = iconBitmap, dataHelper = pFinal.dataHelper && stub != null))
+                        FollowUpPending.applied(ctx, pFinal.clonePackage)
+                        setItem(i) { it.copy(phase = JobPhase.DONE, progress = 1f, step = CloneStep.DONE) }
+                        val prevOpts = previousOptions
+                        if (pFinal.lock != null || opts.hideIcon || opts.pinShortcut) LockShortcuts.publish(ctx, pFinal.clonePackage, pFinal.label, iconBitmap)
+                        else LockShortcuts.remove(ctx, pFinal.clonePackage)
+                        // v1.3 post-install options through Shizuku (never fails the clone)
+                        if (opts.needsShizuku || prevOpts?.needsShizuku == true) graph.scope.launch(Dispatchers.IO) {
+                            PostInstall.apply(graph, pFinal.clonePackage, pFinal.sourcePackage, opts, prevOpts)
+                        }
+                    }
+                    is InstallState.Failure -> {
+                        val (code, raw) = st.message.split('|', limit = 2).let { it[0] to it.getOrNull(1) }
+                        DiagnosticsLog.event(ctx, "install", "${pFinal.clonePackage}: install failed: ${st.message}")
+                        fail(i, "install_$code", raw)
+                    }
+                }
+            }
+        } finally {
+            PendingConfirm.clear()
+            withContext(Dispatchers.IO) { apks.firstOrNull()?.parentFile?.deleteRecursively() }
+        }
+    }
+
+    private fun isInstalledNow(pkg: String): Boolean =
+        runCatching { graph.context.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
+
+    private fun sourceIconDrawable(p: CloneParams): android.graphics.drawable.Drawable? = runCatching {
+        val pm = graph.context.packageManager
+        if (!p.fromFile) pm.getApplicationIcon(p.sourcePackage)
+        else p.sourceApks.firstOrNull()?.let { f ->
+            pm.getPackageArchiveInfo(f.path, 0)?.applicationInfo?.let { ai -> ai.sourceDir = f.path; ai.publicSourceDir = f.path; ai.loadIcon(pm) }
+        }
+    }.getOrNull()
+
+    private fun resolveIcon(p: CloneParams): Bitmap? {
+        p.icon?.let { return it }
+        p.iconFile?.takeIf { it.isFile }?.let { f -> runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.let { return it } }
+        val base = p.iconBase?.takeIf { it.isFile }?.let { runCatching { BitmapFactory.decodeFile(it.path) }.getOrNull() } ?: return null
+        val style = IconStyle.fromJson(p.styleJson) ?: return null
+        return IconRenderer.render(base, style)
+    }
+
+    /**
+     * Install route: Shizuku (when enabled and permitted) per the chosen mode, otherwise the normal session
+     * (silent for updates of clones Mi Cloner installed, one tap for new ones).
+     * "auto" = shell session first; if the ROM restricts shell installs (HyperOS without "Install via USB")
+     * remember that and use Mi Cloner's own session approved through Shizuku.
+     */
+    private suspend fun installFlow(apks: List<File>, pkg: String): kotlinx.coroutines.flow.Flow<InstallState> {
+        val s = graph.settings.settings.first()
+        graph.installer.requestUpdateOwnership = s.updateOwnership
+        val shizukuOk = s.useShizuku && com.milad.micloner.installer.ShizukuBridge.isReady
+        // v1.5.0 #89: root channel when Shizuku is not connected (pm install-create/write/commit through su)
+        if (!shizukuOk && s.useShizuku && com.milad.micloner.installer.Privileged.rootReady) {
+            return kotlinx.coroutines.flow.flow {
+                var failed = false
+                com.milad.micloner.installer.RootInstaller(graph.context).install(apks, pkg).collect { st ->
+                    if (st is InstallState.Failure && st.message.startsWith("root|")) failed = true else emit(st)
+                }
+                if (failed) graph.installer.install(apks, pkg).collect { emit(it) }
+            }
+        }
+        if (!shizukuOk) return graph.installer.install(apks, pkg)
+        val approver: suspend (Int) -> Boolean = { id -> graph.shizukuInstaller.approve(id) }
+        val prefs = graph.context.getSharedPreferences("shizuku", android.content.Context.MODE_PRIVATE)
+        val mode = s.shizukuMode
+        return when {
+            mode == "approve" || (mode == "auto" && prefs.getBoolean("shell_restricted", false)) -> graph.installer.install(apks, pkg, approver)
+            mode == "shell" -> graph.shizukuInstaller.installShell(apks, pkg)
+            else -> kotlinx.coroutines.flow.flow {
+                var retry = false
+                graph.shizukuInstaller.installShell(apks, pkg).collect { st ->
+                    if (st is InstallState.Failure && (st.message.contains("USER_RESTRICTED") || st.message.startsWith("shizuku|"))) {
+                        if (st.message.contains("USER_RESTRICTED")) prefs.edit().putBoolean("shell_restricted", true).apply()
+                        retry = true
+                    } else emit(st)
+                }
+                if (retry) graph.installer.install(apks, pkg, approver).collect { emit(it) }
+            }
+        }
+    }
+
+    private suspend fun saveRecord(p: CloneParams) = withContext(Dispatchers.IO) {
+        val iconFile = p.icon?.let { bmp ->
+            File(graph.iconsDir, "${p.clonePackage}.png").also { f -> f.writeBytes(IconRenderer.toPng(bmp)) }
+        }
+        val now = System.currentTimeMillis()
+        val existing = graph.clones.clones.first().firstOrNull { it.clonePackage == p.clonePackage }
+        graph.clones.upsert(recordOf(p, iconFile?.absolutePath, existing, now))
+        ActivityLog.add(graph.context, if (existing == null) "created" else "rebuilt", p.clonePackage, p.label)
+    }
+
+    /** The record for [p] (also written into the clone as clone.json, without the device-local icon path). */
+    private fun recordOf(p: CloneParams, iconPath: String?, existing: CloneRecord?, now: Long) = CloneRecord(
+        clonePackage = p.clonePackage,
+        sourcePackage = p.sourcePackage,
+        sourceLabel = p.sourceLabel,
+        label = p.label,
+        index = p.index,
+        sourceVersionCode = p.sourceVersionCode,
+        sourceVersionName = p.sourceVersionName,
+        createdAt = existing?.createdAt ?: now,
+        updatedAt = now,
+        iconFile = iconPath ?: existing?.iconFile,
+        removedPermissions = p.removedPermissions.toList(),
+        disableBackup = p.tweaks.disableBackup,
+        excludeFromRecents = p.tweaks.excludeFromRecents,
+        forceOrientation = p.tweaks.forceOrientation,
+        resizeable = p.tweaks.resizeable,
+        fromFile = p.fromFile,
+        groupId = p.groupId,
+        lock = p.lock,
+        styleJson = p.styleJson ?: existing?.styleJson,
+        note = existing?.note,
+        stripDebuggable = p.tweaks.stripDebuggable,
+        dataHelper = p.dataHelper,
+        engineVersion = com.milad.micloner.engine.ENGINE_VERSION,
+        deepRewrite = p.deepRewrite,
+        linkMode = p.tweaks.linkMode,
+        keyId = p.keyId,
+        identityJson = p.identityJson,
+        patchNativeLibs = p.patchNativeLibs,
+        packageMode = p.packageModeOut ?: existing?.packageMode,
+        optionsJson = p.options.toJson(),
+        cloneId = p.cloneId ?: existing?.cloneId,
+        keySha256 = p.keySha256 ?: existing?.keySha256,
+        keyKind = p.keyKind ?: existing?.keyKind,
+        skipVersionCode = existing?.skipVersionCode,
+        pinnedVersion = existing?.pinnedVersion ?: false,
+        tags = existing?.tags?.takeIf { it.isNotEmpty() } ?: p.tags,
+        hidden = existing?.hidden ?: false,
+    )
+
+    /** Params to rebuild a clone from its record against the currently installed original (keeps data: same key). */
+    fun paramsFor(record: CloneRecord): CloneParams? {
+        val app = graph.apps.get(record.sourcePackage) ?: return null
+        val icon = record.iconFile?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }
+        return CloneParams(
+            sourcePackage = app.packageName,
+            sourceLabel = app.label,
+            sourceApks = app.apkFiles,
+            sourceVersionCode = app.versionCode,
+            sourceVersionName = app.versionName,
+            clonePackage = record.clonePackage,
+            index = record.index,
+            label = record.label,
+            icon = icon,
+            removedPermissions = record.removedPermissions.toSet(),
+            tweaks = ManifestTweaks(
+                disableBackup = record.disableBackup,
+                stripDebuggable = record.stripDebuggable,
+                excludeFromRecents = record.excludeFromRecents,
+                forceOrientation = record.forceOrientation,
+                resizeable = record.resizeable,
+                linkMode = record.linkMode,
+            ),
+            isUpdate = true,
+            groupId = record.groupId,
+            lock = record.lock,
+            styleJson = record.styleJson,
+            dataHelper = record.dataHelper,
+            deepRewrite = record.deepRewrite,
+            ownKey = record.keyId != null,
+            keyId = record.keyId,
+            // the installed clone's own copy wins when the record lost it (Mi Cloner reinstall / old backup)
+            identityJson = record.identityJson ?: com.milad.micloner.core.identity.IdentityRegistry.readFromApk(graph.context, record.clonePackage)?.toJson(),
+            patchNativeLibs = record.patchNativeLibs,
+            options = CloneOptions.fromJson(record.optionsJson) ?: CloneOptions.LEGACY,
+            cloneId = record.cloneId,
+            tags = record.tags,
+        )
+    }
+
+    /**
+     * v1.3.2 key missing: the installed clone is signed with a key we no longer have, so Android refuses updates.
+     * Uninstall it (its data goes — the guided path exports first), then build it again with a NEW key, same package.
+     */
+    suspend fun rekey(record: CloneRecord): Boolean {
+        val p = paramsFor(record) ?: return false
+        if (isInstalledNow(record.clonePackage) && !graph.uninstallClone(record.clonePackage)) return false
+        var waited = 0
+        while (isInstalledNow(record.clonePackage) && waited < 30_000) { kotlinx.coroutines.delay(300); waited += 300 }
+        if (isInstalledNow(record.clonePackage)) return false
+        graph.clones.update(record.clonePackage) { it.copy(keyMissing = false, keyId = null, keySha256 = null) }
+        ActivityLog.add(graph.context, "rekey", record.clonePackage, record.label)
+        start(p.copy(ownKey = true, keyId = null, isUpdate = true))
+        return true
+    }
+
+    /** v1.3.2 S14: install already-built APKs (rollback) through the normal / Shizuku route. */
+    suspend fun installApks(apks: List<File>, pkg: String): String? {
+        var err: String? = "cancelled"
+        try {
+            installFlow(apks, pkg).collect { st ->
+                when (st) {
+                    is InstallState.Success -> err = null
+                    is InstallState.Failure -> err = st.message
+                    else -> Unit
+                }
+            }
+        } finally { PendingConfirm.clear() }
+        return err
+    }
+
+    fun reclone(record: CloneRecord): Boolean {
+        val p = paramsFor(record) ?: return false
+        start(p); return true
+    }
+
+    /** Rebuild several clones in one queue. @return how many were queued. */
+    fun recloneAll(records: List<CloneRecord>, kind: BatchKind = BatchKind.UPDATE): Int {
+        val list = records.mapNotNull { paramsFor(it) }
+        startBatch(list, kind)
+        return list.size
+    }
+}
