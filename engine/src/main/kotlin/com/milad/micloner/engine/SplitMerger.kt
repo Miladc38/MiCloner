@@ -52,7 +52,9 @@ object SplitMerger {
             merged.use { m ->
                 restoreNativeLibraries(m, bundle, log)
                 if (m.hasAndroidManifest()) sanitizeManifest(m.androidManifest, log)
-                runCatching { m.applyExtractNativeLibs(true) }
+                // extractNativeLibs=true: the merged APK's .so files are extracted at install, so their compression
+                // in the merged zip does not matter (a false value would require them uncompressed and page-aligned).
+                runCatching { m.setExtractNativeLibs(true) }
                 runCatching { m.refreshTable() }
                 runCatching { m.refreshManifest() }
                 m.writeApk(out)
