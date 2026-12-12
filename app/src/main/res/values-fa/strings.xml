@@ -1882,4 +1882,57 @@
         <item quantity="one">%d برنامه حذف شد</item>
         <item quantity="other">%d برنامه حذف شد</item>
     </plurals>
+
+    <!-- v2.1.0 -->
+    <string name="sort_source">بر اساس برنامهٔ اصلی</string>
+    <string name="backup_last">آخرین پشتیبان: %1$s</string>
+    <string name="backup_never">هنوز روی این گوشی پشتیبانی گرفته نشده</string>
+    <string name="home_greet_morning">صبح بخیر</string>
+    <string name="home_greet_afternoon">ظهر بخیر</string>
+    <string name="home_greet_evening">عصر بخیر</string>
+    <string name="home_greet_night">شب بخیر</string>
+    <string name="home_backup_title">از کلون‌هایتان پشتیبان بگیرید</string>
+    <string name="home_backup_desc">یک فایل رمزدار، تنظیمات کلون‌ها، گروه‌ها، پیش‌تنظیم‌ها و تم‌هایتان را امن نگه می‌دارد.</string>
+    <string name="home_backup_now">پشتیبان‌گیری</string>
+    <string name="home_backup_later">بعداً</string>
+    <string name="ap_title">ظاهر و حالت</string>
+    <string name="ap_desc">تم فعلی در حالت روشن و تیره. روی هر گوشی بزنید تا همان حالت فعال شود.</string>
+    <string name="ap_sw_primary">اصلی</string>
+    <string name="ap_sw_secondary">ثانویه</string>
+    <string name="ap_sw_tertiary">مکمل</string>
+    <string name="ap_sw_accent">تأکید</string>
+    <string name="ap_sw_surface">سطح</string>
+    <string name="ap_reset">بازنشانی ظاهر</string>
+    <string name="ap_reset_title">ظاهر بازنشانی شود؟</string>
+    <string name="ap_reset_body">تم، حالت روشن/تیره، چیدمان، کنتراست، حرکت، فونت و اندازهٔ متن به پیش‌فرض Mi Cloner برمی‌گردند. «تم‌های من» سر جایشان می‌مانند.</string>
+    <string name="ap_reset_ok">بازنشانی</string>
+    <string name="rd_title">خوانایی و حرکت</string>
+    <string name="rd_desc">کنتراست بیشتر، متن و دکمه‌ها را در همهٔ تم‌ها — حتی رنگ‌های والپیپر — واضح‌تر می‌کند.</string>
+    <string name="rd_contrast">کنتراست</string>
+    <string name="rd_contrast_system">گوشی</string>
+    <string name="rd_contrast_standard">عادی</string>
+    <string name="rd_contrast_medium">متوسط</string>
+    <string name="rd_contrast_high">زیاد</string>
+    <string name="rd_contrast_system_hint">از تنظیمات گوشی ← دسترس‌پذیری ← کنتراست پیروی می‌کند.</string>
+    <string name="rd_motion">حرکت</string>
+    <string name="rd_motion_expressive">رسا</string>
+    <string name="rd_motion_standard">آرام</string>
+    <string name="rd_font">فونت</string>
+    <string name="rd_font_vazirmatn">وزیرمتن</string>
+    <string name="rd_font_system">فونت گوشی</string>
+    <string name="th_aseman">آسمان</string>
+    <string name="thm_aseman">آبی آسمانِ صاف</string>
+    <string name="th_narenj">نارنج</string>
+    <string name="thm_narenj">نارنج و برگ</string>
+    <string name="th_pesteh">پسته</string>
+    <string name="thm_pesteh">سبز پسته‌ای</string>
+    <string name="th_lajvar">لاجورد</string>
+    <string name="thm_lajvar">لاجورد و طلا</string>
+    <string name="wn_210_1">بالای صفحهٔ «ظاهر» کارت تازه‌ای آمد: تم شما روی دو گوشیِ زنده (روشن و تیره) همراه با پالت رنگ‌هایش — با زدن روی هر گوشی همان حالت فعال می‌شود. مشکی کامل و رنگ‌های والپیپر هم درست زیر آن‌اند.</string>
+    <string name="wn_210_2">خوانایی و حرکت: سطح‌های کنتراست (گوشی / عادی / متوسط / زیاد) برای همهٔ تم‌ها و حتی رنگ‌های والپیپر، حرکت آرام‌تر برای کسانی که دوست دارند، و فونت خود گوشی به‌جای وزیرمتن.</string>
+    <string name="wn_210_3">چهار تم رنگی تازه: آسمان، نارنج، پسته و لاجورد.</string>
+    <string name="wn_210_4">کلون‌ها: مرتب‌سازی بر اساس برنامهٔ اصلی و گزینهٔ «ترتیب معکوس» برای همهٔ مرتب‌سازی‌ها.</string>
+    <string name="wn_210_5">پشتیبان‌گیری: نام فایل حالا تاریخ دارد، تنظیمات زمان آخرین پشتیبان را نشان می‌دهد و اگر یک ماه پشتیبانی گرفته نشود، خانه با مهربانی یادآوری می‌کند.</string>
+    <string name="wn_210_6">صیقل ظاهری: آیکون بخش‌ها در کاشی‌های رنگی ملایم، کلیدها با تیک و لرزش سبک، حالت‌های خالیِ زنده‌تر، خوشامدگویی در خانه، و صفحهٔ قفل کلون حالا از تم شما پیروی می‌کند.</string>
+    <string name="wn_210_7">«بازنشانی ظاهر» در پایین صفحهٔ ظاهر، با یک لمس ظاهر پیش‌فرض را برمی‌گرداند (تم‌های خودتان می‌مانند).</string>
 </resources>

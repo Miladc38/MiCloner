@@ -94,11 +94,47 @@ class V150Prefs(context: Context) {
     val cards: StateFlow<String> = _cards.asStateFlow()
     fun setCards(v: String) { p.edit().putString("uiCards", v).apply(); _cards.value = v }
 
+    // ---- v2.1.0 readability & motion, Clones order, backup reminder ---------------------------------------------
+
+    /**
+     * Contrast: "system" (default — follows Android 14+'s Settings → Accessibility → Contrast; Standard on older phones),
+     * "standard", "medium" or "high". Applied to every theme, including the phone's wallpaper colours.
+     */
+    private val _contrast = str("uiContrast", "system")
+    val contrast: StateFlow<String> = _contrast.asStateFlow()
+    fun setContrast(v: String) { p.edit().putString("uiContrast", v).apply(); _contrast.value = v }
+
+    /** Motion of buttons, switches and sheets: "expressive" (springy, default) or "standard" (calmer). */
+    private val _motion = str("uiMotion", "expressive")
+    val motion: StateFlow<String> = _motion.asStateFlow()
+    fun setMotion(v: String) { p.edit().putString("uiMotion", v).apply(); _motion.value = v }
+
+    /** App font: "vazirmatn" (default) or "system" (the phone's own font). */
+    private val _font = str("uiFont", "vazirmatn")
+    val font: StateFlow<String> = _font.asStateFlow()
+    fun setFont(v: String) { p.edit().putString("uiFont", v).apply(); _font.value = v }
+
+    /** Clones tab: reverse the chosen order (Z→A, oldest first …). */
+    private val _cloneSortDesc = bool("cloneSortDesc", false)
+    val cloneSortDesc: StateFlow<Boolean> = _cloneSortDesc.asStateFlow()
+    fun setCloneSortDesc(v: Boolean) { p.edit().putBoolean("cloneSortDesc", v).apply(); _cloneSortDesc.value = v }
+
+    /** Time of the last successful .micloner backup made on this phone (0 = none yet). Not carried in backups. */
+    private val _lastBackup = MutableStateFlow(p.getLong("lastBackupAt", 0L))
+    val lastBackupAt: StateFlow<Long> = _lastBackup.asStateFlow()
+    fun setLastBackupAt(v: Long) { p.edit().putLong("lastBackupAt", v).apply(); _lastBackup.value = v }
+
+    /** Home backup reminder: "Later" hides it until this time. Not carried in backups. */
+    private val _backupNudge = MutableStateFlow(p.getLong("backupNudgeUntil", 0L))
+    val backupNudgeUntil: StateFlow<Long> = _backupNudge.asStateFlow()
+    fun snoozeBackupNudge(until: Long) { p.edit().putLong("backupNudgeUntil", until).apply(); _backupNudge.value = until }
+
     fun exportJson(): String = org.json.JSONObject()
         .put("textScale", _textScale.value.toDouble()).put("theme", _theme.value).put("myThemes", _myThemes.value)
         .put("launcherIcon", _icon.value).put("startTab", _start.value)
         .put("backupCompression", _comp.value).put("backupKdf", _kdf.value).put("nameTemplate", _nameTpl.value)
-        .put("appsLayout", _appsLayout.value).put("uiDensity", _density.value).put("uiCorners", _corners.value).put("uiCards", _cards.value).toString()
+        .put("appsLayout", _appsLayout.value).put("uiDensity", _density.value).put("uiCorners", _corners.value).put("uiCards", _cards.value)
+        .put("uiContrast", _contrast.value).put("uiMotion", _motion.value).put("uiFont", _font.value).put("cloneSortDesc", _cloneSortDesc.value).toString()
 
     fun importJson(json: String) {
         val o = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return
@@ -114,5 +150,9 @@ class V150Prefs(context: Context) {
         if (o.has("uiDensity")) setDensity(o.optString("uiDensity", "comfortable"))
         if (o.has("uiCorners")) setCorners(o.optString("uiCorners", "round"))
         if (o.has("uiCards")) setCards(o.optString("uiCards", "tonal"))
+        if (o.has("uiContrast")) setContrast(o.optString("uiContrast", "system"))
+        if (o.has("uiMotion")) setMotion(o.optString("uiMotion", "expressive"))
+        if (o.has("uiFont")) setFont(o.optString("uiFont", "vazirmatn"))
+        if (o.has("cloneSortDesc")) setCloneSortDesc(o.optBoolean("cloneSortDesc", false))
     }
 }

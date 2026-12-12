@@ -35,6 +35,18 @@ class ListSortingTest {
     }
 
     @Test
+    fun v210SortBySourceApp() {
+        val src = mapOf("a" to "Telegram", "b" to "Chrome", "c" to "Telegram", "d" to "Bale")
+        val bySource = ListSorting.sort(list, ListSorting.Mode.SOURCE, emptySet(), { it.pkg }, { it.label }, source = { src.getValue(it.pkg) }, locale = Locale.ENGLISH).map { it.pkg }
+        assertEquals("d", bySource.first())
+        assertEquals("b", bySource[1])
+        assertEquals(setOf("a", "c"), bySource.drop(2).toSet())
+        val rev = ListSorting.sort(list, ListSorting.Mode.SOURCE, emptySet(), { it.pkg }, { it.label }, source = { src.getValue(it.pkg) }, locale = Locale.ENGLISH, descending = true).map { it.pkg }
+        assertEquals("d", rev.last())
+        assertEquals(ListSorting.Mode.SOURCE, ListSorting.parse("source"))
+    }
+
+    @Test
     fun searchMatchesNotes() {
         assertTrue(ListSorting.matches("work", "Telegram", "org.telegram", "Work account"))
         assertFalse(ListSorting.matches("home", "Telegram", "org.telegram", null))

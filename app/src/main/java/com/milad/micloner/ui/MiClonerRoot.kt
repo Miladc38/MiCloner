@@ -400,6 +400,7 @@ fun MiClonerRoot(
                                     createFromData = { if (!needInstallPermission()) stack.add(Route.CreateFromData) },
                                     openDiagnostics = { stack.add(Route.Diagnostics) },
                                     openActivity = { activityOpen = true },
+                                    openBackup = { com.milad.micloner.ui.settings.SettingsNav.request.value = "recovery"; tab = MainTab.SETTINGS },
                                 ))
                                 MainTab.APPS -> AppsScreen(
                                     settings = settings,

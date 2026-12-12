@@ -100,3 +100,14 @@ APK: `dist/MiCloner-v1.2.1.apk` (same release key → installs over 1.2.0). Anal
 - [x] Apps screen: Share (APK/APKS, ACTION_SEND_MULTIPLE) and Delete (confirm, uninstall; clones → permanent delete); selection bars unified with the Clones tab.
 - [x] Apps list layout (Morphe-style cards) in every tab; Settings → Appearance → Layout & style (environments, spacing, corners, cards; `MiLayout` / `LocalMiLayout`), 3 new theme presets.
 - [x] Bundle icons (`core/ArchiveIcons.kt`): base + splits as splitSourceDirs, XAPK icon.png and ic_launcher fallbacks; editor + progress screens.
+
+## v2.1.0 (2026-12-13) — versionCode 39
+- [x] Settings → Appearance: "Look & mode" live preview (light + dark phones drawn with the real scheme via `miColorScheme`, palette swatches, mode segmented button, AMOLED + dynamic colour); "Reset appearance" (keeps My themes).
+- [x] Contrast levels (`ThemeKit.withContrast`, tone-only shifts with MCU HCT; unit-tested for every preset + a custom theme): system (Android 14+ `UiModeManager.getContrast` live) / standard / medium / high, applied to presets, My themes, brand palette and dynamic colour.
+- [x] Motion (expressive / standard `MotionScheme`) and font (Vazirmatn / system) — `MiAppearance` / `LocalMiAppearance`; LockGateActivity uses the full theme.
+- [x] 4 presets (Āsemān, Nārenj, Pesteh, Lājvard) → 17.
+- [x] Clones sort by source app (`ListSorting.Mode.SOURCE`) + reverse order (`v150.cloneSortDesc`).
+- [x] Backup: dated file name, last-backup time (`v150.lastBackupAt`, not carried in backups), Home reminder after 30 days (snooze 14 days); `SettingsNav` deep link to a Settings page.
+- [x] Components: SectionCard icon tile + heading semantics, SwitchRow toggleable + Role.Switch + haptics + check thumb, EmptyHint cookie-shape entrance + optional action; Home greeting.
+- New v150 keys in .micloner backups: uiContrast, uiMotion, uiFont, cloneSortDesc.
+- [ ] On-device pass (not device-tested).

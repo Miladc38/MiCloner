@@ -48,6 +48,11 @@ object ThemeKit {
         Spec("shab", "Shab", 0xFF3949AB.toInt(), 0xFF7986CB.toInt(), 0xFFB3E5FC.toInt(), Style.TONAL, 1f, 0.8f, true, 0.7f),
         Spec("nilufar", "Nilufar", 0xFF7E57C2.toInt(), 0xFFEC407A.toInt(), 0xFFF8BBD0.toInt(), Style.VIBRANT, 1.2f, 0.7f, true, 0.6f),
         Spec("mes", "Mes", 0xFFB0603A.toInt(), 0xFF00897B.toInt(), 0xFFFFB74D.toInt(), Style.FIDELITY, 1f, 0.6f, false, 0.55f),
+        // v2.1.0: four more accents
+        Spec("aseman", "Āsemān", 0xFF1E7BD8.toInt(), 0xFF26C6DA.toInt(), 0xFFFFD54F.toInt(), Style.TONAL, 1.1f, 0.7f, true, 0.6f),
+        Spec("narenj", "Nārenj", 0xFFE65A1E.toInt(), 0xFF2E7D32.toInt(), 0xFFFFCA28.toInt(), Style.VIBRANT, 1.1f, 0.7f, true, 0.55f),
+        Spec("pesteh", "Pesteh", 0xFF6E9B2F.toInt(), 0xFFB85C8A.toInt(), 0xFFD7E86A.toInt(), Style.TONAL, 1.2f, 0.6f, true, 0.6f),
+        Spec("lajvar", "Lājvard", 0xFF283C9C.toInt(), 0xFFC9A227.toInt(), 0xFFFFD700.toInt(), Style.FIDELITY, 0.9f, 0.75f, true, 0.65f),
     )
 
     fun preset(id: String): Spec? = PRESETS.firstOrNull { it.id == id }
@@ -91,6 +96,63 @@ object ThemeKit {
         m["glow"] = (if (dark) t.tone(70) else p.tone(50))
         m["glow2"] = (if (dark) p.tone(60) else t.tone(60))
         return m
+    }
+
+    /**
+     * v2.1.0 contrast levels, as in Material 3 / Android 14 (0 = Standard, 0.5 = Medium, 1 = High).
+     *
+     * Works on any finished role table (a preset, "My themes", the hand-tuned brand palette or the phone's wallpaper
+     * colours), so every theme gets the same three levels. Each foreground keeps its hue and chroma and only its tone
+     * moves away from its background until it reaches the target ratio:
+     * text on its container 7:1 (Medium) / 11:1 (High), accents and outlines on every surface 4.5:1 / 7:1, dividers
+     * 3:1 / 4.5:1. When a text colour runs out of room (already white or black) its container moves the other way.
+     * Standard returns the table unchanged.
+     */
+    fun withContrast(roles: Map<String, Int>, level: Double): Map<String, Int> {
+        if (level <= 0.0) return roles
+        val high = level >= 1.0
+        val text = if (high) 11.0 else 7.0
+        val accent = if (high) 7.0 else 4.5
+        val subtle = if (high) 4.5 else 3.0
+        val m = LinkedHashMap(roles)
+        val surfaceKeys = listOf("surface", "background", "surfaceContainerLowest", "surfaceContainerLow", "surfaceContainer",
+            "surfaceContainerHigh", "surfaceContainerHighest")
+        fun surfaces(): List<Int> = surfaceKeys.mapNotNull { m[it] }
+        // 1) accents and outlines readable on every surface
+        for (k in listOf("primary", "secondary", "tertiary", "error", "outline")) m[k]?.let { m[k] = reach(it, surfaces(), accent) }
+        m["outlineVariant"]?.let { m["outlineVariant"] = reach(it, surfaces(), subtle) }
+        // 2) body text on every surface
+        for (k in listOf("onSurface", "onBackground", "onSurfaceVariant")) m[k]?.let { m[k] = reach(it, surfaces(), text) }
+        // 3) text on its own container
+        val pairs = listOf("primary" to "onPrimary", "primaryContainer" to "onPrimaryContainer", "secondary" to "onSecondary",
+            "secondaryContainer" to "onSecondaryContainer", "tertiary" to "onTertiary", "tertiaryContainer" to "onTertiaryContainer",
+            "error" to "onError", "errorContainer" to "onErrorContainer", "surfaceVariant" to "onSurfaceVariant",
+            "inverseSurface" to "inverseOnSurface")
+        for ((bgK, fgK) in pairs) {
+            val bg = m[bgK] ?: continue
+            val fg = m[fgK] ?: continue
+            val f2 = reach(fg, listOf(bg), text)
+            m[fgK] = f2
+            if (contrast(f2, bg) < text) m[bgK] = reach(bg, listOf(f2), text)
+        }
+        if ("surfaceTint" in m) m["primary"]?.let { m["surfaceTint"] = it }
+        return m
+    }
+
+    /** Moves [fg]'s tone (hue and chroma kept) away from [bgs] until it reaches [target] against all of them. */
+    internal fun reach(fg: Int, bgs: List<Int>, target: Double): Int {
+        if (bgs.isEmpty() || bgs.minOf { contrast(fg, it) } >= target) return fg
+        val h = Hct.fromInt(fg)
+        val bgL = bgs.map { ColorUtils.lstarFromArgb(it) }.average()
+        val up = ColorUtils.lstarFromArgb(fg) >= bgL
+        var t = h.tone
+        var best = fg
+        while (if (up) t < 100.0 else t > 0.0) {
+            t = if (up) minOf(100.0, t + 1.0) else maxOf(0.0, t - 1.0)
+            best = Hct.from(h.hue, h.chroma, t).toInt()
+            if (bgs.minOf { contrast(best, it) } >= target) break
+        }
+        return best
     }
 
     /** WCAG contrast ratio of two opaque colours. */

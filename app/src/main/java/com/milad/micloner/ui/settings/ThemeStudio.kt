@@ -124,6 +124,10 @@ fun themeName(s: ThemeKit.Spec): String = when (s.id) {
     "shab" -> stringResource(R.string.th_shab)
     "nilufar" -> stringResource(R.string.th_nilufar)
     "mes" -> stringResource(R.string.th_mes)
+    "aseman" -> stringResource(R.string.th_aseman)
+    "narenj" -> stringResource(R.string.th_narenj)
+    "pesteh" -> stringResource(R.string.th_pesteh)
+    "lajvar" -> stringResource(R.string.th_lajvar)
     else -> s.name.ifBlank { stringResource(R.string.th_untitled) }
 }
 
@@ -142,6 +146,10 @@ private fun themeMood(s: ThemeKit.Spec): String = when (s.id) {
     "shab" -> stringResource(R.string.thm_shab)
     "nilufar" -> stringResource(R.string.thm_nilufar)
     "mes" -> stringResource(R.string.thm_mes)
+    "aseman" -> stringResource(R.string.thm_aseman)
+    "narenj" -> stringResource(R.string.thm_narenj)
+    "pesteh" -> stringResource(R.string.thm_pesteh)
+    "lajvar" -> stringResource(R.string.thm_lajvar)
     else -> stringResource(R.string.th_mine)
 }
 
@@ -295,6 +303,8 @@ fun ThemeStudioCard(dynamicOn: Boolean, onDynamicOff: () -> Unit) {
 private val THEME_SEEDS = listOf(
     Color(0xFF2E4AA8), Color(0xFF0E9F95), Color(0xFFB3123A), Color(0xFFE8890C), Color(0xFF4B2A8C), Color(0xFF2F6B3A),
     Color(0xFFC0703E), Color(0xFF0B5D8C), Color(0xFFD9668A), Color(0xFF2B2B2B),
+    // v2.1.0
+    Color(0xFF1E7BD8), Color(0xFFE65A1E), Color(0xFF6E9B2F), Color(0xFF283C9C),
 ) + VIVID_SWATCHES
 
 @OptIn(ExperimentalMaterial3Api::class)

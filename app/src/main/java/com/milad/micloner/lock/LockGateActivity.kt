@@ -69,7 +69,16 @@ class LockGateActivity : AppCompatActivity() {
         if (pkg == null) { finish(); return }
         setContent {
             val settings by graph.settings.settings.collectAsStateWithLifecycle(AppSettings())
-            MiClonerTheme(settings) {
+            // v2.1.0: the lock screen follows the chosen theme, text size, corners, contrast and font like the rest of the app
+            val themeId by graph.v150.theme.collectAsStateWithLifecycle()
+            val myThemes by graph.v150.myThemes.collectAsStateWithLifecycle()
+            val textScale by graph.v150.textScale.collectAsStateWithLifecycle()
+            val corners by graph.v150.corners.collectAsStateWithLifecycle()
+            val contrast by graph.v150.contrast.collectAsStateWithLifecycle()
+            val motion by graph.v150.motion.collectAsStateWithLifecycle()
+            val font by graph.v150.font.collectAsStateWithLifecycle()
+            MiClonerTheme(settings, themeId, myThemes, textScale, com.milad.micloner.ui.theme.MiLayout(corners = corners),
+                com.milad.micloner.ui.theme.MiAppearance(contrast, motion, font)) {
                 CompositionLocalProvider(LocalGraph provides graph) {
                     val enter = remember { Animatable(0f) }
                     LaunchedEffect(showPin) { if (showPin) enter.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 380f)) }

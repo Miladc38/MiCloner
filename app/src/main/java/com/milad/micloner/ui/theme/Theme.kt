@@ -16,6 +16,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -98,8 +101,8 @@ val Vazirmatn = FontFamily(
     Font(R.font.vazirmatn_extrabold, FontWeight.ExtraBold),
 )
 
-private fun TextStyle.vaz(weight: FontWeight, lineHeightScale: Float = 1.12f) = copy(
-    fontFamily = Vazirmatn,
+private fun TextStyle.vaz(weight: FontWeight, lineHeightScale: Float = 1.12f, family: FontFamily = Vazirmatn) = copy(
+    fontFamily = family,
     fontWeight = weight,
     letterSpacing = 0.em,
     lineHeight = lineHeight * lineHeightScale,
@@ -108,23 +111,31 @@ private fun TextStyle.vaz(weight: FontWeight, lineHeightScale: Float = 1.12f) = 
 )
 
 private val Base = Typography()
-val MiTypography = Typography(
-    displayLarge = Base.displayLarge.vaz(FontWeight.ExtraBold, 1.05f),
-    displayMedium = Base.displayMedium.vaz(FontWeight.ExtraBold, 1.05f),
-    displaySmall = Base.displaySmall.vaz(FontWeight.Bold, 1.05f),
-    headlineLarge = Base.headlineLarge.vaz(FontWeight.ExtraBold),
-    headlineMedium = Base.headlineMedium.vaz(FontWeight.Bold),
-    headlineSmall = Base.headlineSmall.vaz(FontWeight.Bold),
-    titleLarge = Base.titleLarge.vaz(FontWeight.Bold),
-    titleMedium = Base.titleMedium.vaz(FontWeight.SemiBold),
-    titleSmall = Base.titleSmall.vaz(FontWeight.SemiBold),
-    bodyLarge = Base.bodyLarge.vaz(FontWeight.Normal, 1.15f),
-    bodyMedium = Base.bodyMedium.vaz(FontWeight.Normal, 1.15f),
-    bodySmall = Base.bodySmall.vaz(FontWeight.Normal, 1.15f),
-    labelLarge = Base.labelLarge.vaz(FontWeight.Medium),
-    labelMedium = Base.labelMedium.vaz(FontWeight.Medium),
-    labelSmall = Base.labelSmall.vaz(FontWeight.Medium),
+
+/** v2.1.0: the type scale in [family] (Vazirmatn, or the phone's own font from Settings → Appearance). */
+private fun typographyFor(family: FontFamily) = Typography(
+    displayLarge = Base.displayLarge.vaz(FontWeight.ExtraBold, 1.05f, family),
+    displayMedium = Base.displayMedium.vaz(FontWeight.ExtraBold, 1.05f, family),
+    displaySmall = Base.displaySmall.vaz(FontWeight.Bold, 1.05f, family),
+    headlineLarge = Base.headlineLarge.vaz(FontWeight.ExtraBold, family = family),
+    headlineMedium = Base.headlineMedium.vaz(FontWeight.Bold, family = family),
+    headlineSmall = Base.headlineSmall.vaz(FontWeight.Bold, family = family),
+    titleLarge = Base.titleLarge.vaz(FontWeight.Bold, family = family),
+    titleMedium = Base.titleMedium.vaz(FontWeight.SemiBold, family = family),
+    titleSmall = Base.titleSmall.vaz(FontWeight.SemiBold, family = family),
+    bodyLarge = Base.bodyLarge.vaz(FontWeight.Normal, 1.15f, family),
+    bodyMedium = Base.bodyMedium.vaz(FontWeight.Normal, 1.15f, family),
+    bodySmall = Base.bodySmall.vaz(FontWeight.Normal, 1.15f, family),
+    labelLarge = Base.labelLarge.vaz(FontWeight.Medium, family = family),
+    labelMedium = Base.labelMedium.vaz(FontWeight.Medium, family = family),
+    labelSmall = Base.labelSmall.vaz(FontWeight.Medium, family = family),
 )
+
+val MiTypography = typographyFor(Vazirmatn)
+private val SystemTypography by lazy { typographyFor(FontFamily.Default) }
+
+/** Type scale for the "font" setting ("vazirmatn" or "system"). */
+fun typographyOf(font: String): Typography = if (font == "system") SystemTypography else MiTypography
 
 /** Corner radii as a language: 28dp cards/sheets, 20dp groups, pills for chips & toolbar. */
 val MiShapes = Shapes(
@@ -184,10 +195,70 @@ val LocalMiLayout = staticCompositionLocalOf { MiLayout() }
 
 val LocalMiExtras = staticCompositionLocalOf { MiExtras(Brand.Saffron, false, Brand.Lapis.copy(alpha = 0.12f)) }
 
+/**
+ * v2.1.0 readability & motion (Settings → Appearance): contrast ("system" / "standard" / "medium" / "high"),
+ * motion ("expressive" / "standard") and font ("vazirmatn" / "system").
+ */
+@Immutable
+data class MiAppearance(
+    val contrast: String = "system",
+    val motion: String = "expressive",
+    val font: String = "vazirmatn",
+)
+
+val LocalMiAppearance = staticCompositionLocalOf { MiAppearance() }
+
+/** The contrast level actually applied on screen (0 Standard, 0.5 Medium, 1 High) once "system" is resolved. */
+val LocalMiContrast = staticCompositionLocalOf { 0.0 }
+
+/** [mode] → contrast level; "system" snaps Android's contrast slider ([system], −1 … 1) to the nearest level. */
+fun contrastLevelOf(mode: String, system: Float): Double = when (mode) {
+    "standard" -> 0.0
+    "medium" -> 0.5
+    "high" -> 1.0
+    else -> when { system >= 0.75f -> 1.0; system >= 0.25f -> 0.5; else -> 0.0 }
+}
+
+/** Android 14+'s contrast setting (Settings → Accessibility → Contrast), followed live; 0 on older phones. */
+@Composable
+fun rememberSystemContrast(): Float = if (Build.VERSION.SDK_INT >= 34) systemContrast34() else 0f
+
+@androidx.annotation.RequiresApi(34)
+@Composable
+private fun systemContrast34(): Float {
+    val ctx = LocalContext.current
+    val ui = androidx.compose.runtime.remember(ctx) { ctx.getSystemService(android.app.UiModeManager::class.java) }
+    var value by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(runCatching { ui?.contrast ?: 0f }.getOrDefault(0f)) }
+    androidx.compose.runtime.DisposableEffect(ui) {
+        val listener = android.app.UiModeManager.ContrastChangeListener { value = it }
+        runCatching { ui?.addContrastChangeListener(ctx.mainExecutor, listener) }
+        onDispose { runCatching { ui?.removeContrastChangeListener(listener) } }
+    }
+    return value
+}
+
+/** Compose ColorScheme → ThemeKit role table (the inverse of [schemeFrom]). */
+fun ColorScheme.toRoles(): Map<String, Int> = mapOf(
+    "primary" to primary.toArgb(), "onPrimary" to onPrimary.toArgb(), "primaryContainer" to primaryContainer.toArgb(),
+    "onPrimaryContainer" to onPrimaryContainer.toArgb(), "inversePrimary" to inversePrimary.toArgb(),
+    "secondary" to secondary.toArgb(), "onSecondary" to onSecondary.toArgb(), "secondaryContainer" to secondaryContainer.toArgb(),
+    "onSecondaryContainer" to onSecondaryContainer.toArgb(),
+    "tertiary" to tertiary.toArgb(), "onTertiary" to onTertiary.toArgb(), "tertiaryContainer" to tertiaryContainer.toArgb(),
+    "onTertiaryContainer" to onTertiaryContainer.toArgb(),
+    "background" to background.toArgb(), "onBackground" to onBackground.toArgb(), "surface" to surface.toArgb(), "onSurface" to onSurface.toArgb(),
+    "surfaceVariant" to surfaceVariant.toArgb(), "onSurfaceVariant" to onSurfaceVariant.toArgb(), "surfaceTint" to surfaceTint.toArgb(),
+    "inverseSurface" to inverseSurface.toArgb(), "inverseOnSurface" to inverseOnSurface.toArgb(),
+    "error" to error.toArgb(), "onError" to onError.toArgb(), "errorContainer" to errorContainer.toArgb(), "onErrorContainer" to onErrorContainer.toArgb(),
+    "outline" to outline.toArgb(), "outlineVariant" to outlineVariant.toArgb(), "scrim" to scrim.toArgb(),
+    "surfaceBright" to surfaceBright.toArgb(), "surfaceDim" to surfaceDim.toArgb(),
+    "surfaceContainerLowest" to surfaceContainerLowest.toArgb(), "surfaceContainerLow" to surfaceContainerLow.toArgb(),
+    "surfaceContainer" to surfaceContainer.toArgb(), "surfaceContainerHigh" to surfaceContainerHigh.toArgb(),
+    "surfaceContainerHighest" to surfaceContainerHighest.toArgb(),
+)
+
 /** v1.5.0 #69: a ThemeKit role table → Compose ColorScheme. */
-fun schemeFrom(m: Map<String, Int>, dark: Boolean): ColorScheme {
+fun schemeFrom(m: Map<String, Int>, dark: Boolean, base: ColorScheme = if (dark) darkColorScheme() else lightColorScheme()): ColorScheme {
     fun c(k: String) = Color(m.getValue(k))
-    val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = c("primary"), onPrimary = c("onPrimary"), primaryContainer = c("primaryContainer"), onPrimaryContainer = c("onPrimaryContainer"),
         inversePrimary = c("inversePrimary"),
@@ -241,6 +312,27 @@ private fun animated(t: ColorScheme): ColorScheme = t.copy(
     inverseSurface = animate(t.inverseSurface, "is"), inverseOnSurface = animate(t.inverseOnSurface, "ios"),
 )
 
+/**
+ * v2.1.0: the colour scheme for a theme in light or dark, the way the whole app draws it — preset / My theme /
+ * brand palette or the phone's wallpaper colours, then the contrast level, then pure black. Shared by [MiClonerTheme]
+ * and the Appearance preview (which shows the other mode too).
+ */
+@Composable
+fun miColorScheme(settings: AppSettings, themeId: String, myThemesJson: String, dark: Boolean, contrast: Double): ColorScheme {
+    val ctx = LocalContext.current
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val spec = androidx.compose.runtime.remember(themeId, myThemesJson) { resolveTheme(themeId, myThemesJson) }
+    val dynamic = settings.dynamicColor && Build.VERSION.SDK_INT >= 31
+    return androidx.compose.runtime.remember(spec, dark, dynamic, settings.amoled, contrast, config) {
+        val base = if (dynamic && Build.VERSION.SDK_INT >= 31) {
+            if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        } else if (spec.id != "ayineh") schemeFrom(com.milad.micloner.engine.ThemeKit.scheme(spec, dark), dark)
+        else if (dark) DarkScheme else LightScheme
+        val boosted = if (contrast > 0.0) schemeFrom(com.milad.micloner.engine.ThemeKit.withContrast(base.toRoles(), contrast), dark, base) else base
+        if (dark && settings.amoled) boosted.amoled() else boosted
+    }
+}
+
 @Composable
 fun MiClonerTheme(
     settings: AppSettings,
@@ -248,6 +340,7 @@ fun MiClonerTheme(
     myThemesJson: String = "[]",
     textScale: Float = 1f,
     layout: MiLayout = MiLayout(),
+    appearance: MiAppearance = MiAppearance(),
     content: @Composable () -> Unit,
 ) {
     val dark = when (settings.theme) {
@@ -255,14 +348,15 @@ fun MiClonerTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val ctx = LocalContext.current
     val spec = androidx.compose.runtime.remember(themeId, myThemesJson) { resolveTheme(themeId, myThemesJson) }
     val custom = spec.id != "ayineh"
     val kit = androidx.compose.runtime.remember(spec, dark) { if (custom) com.milad.micloner.engine.ThemeKit.scheme(spec, dark) else null }
-    var scheme = if (settings.dynamicColor && Build.VERSION.SDK_INT >= 31) {
-        if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-    } else if (kit != null) schemeFrom(kit, dark) else if (dark) DarkScheme else LightScheme
-    if (dark && settings.amoled) scheme = scheme.amoled()
+    val systemContrast = rememberSystemContrast()
+    // On Android 14+ the wallpaper colours already follow the phone's contrast setting; boost them only on request.
+    val followsSystem = appearance.contrast == "system"
+    val contrast = if (followsSystem && settings.dynamicColor && Build.VERSION.SDK_INT >= 34) 0.0
+        else contrastLevelOf(appearance.contrast, systemContrast)
+    val scheme = miColorScheme(settings, themeId, myThemesJson, dark, contrast)
     val glowStrength = if (custom) spec.glow else 0.6f
     val glowBase = if (kit != null && !settings.dynamicColor) Color(kit.getValue("glow")) else (if (dark) scheme.tertiary else scheme.primary)
     val extras = MiExtras(
@@ -274,12 +368,15 @@ fun MiClonerTheme(
     )
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scaled = androidx.compose.ui.unit.Density(density.density, density.fontScale * textScale.coerceIn(0.85f, 1.4f))
-    androidx.compose.runtime.CompositionLocalProvider(LocalMiExtras provides extras, LocalMiLayout provides layout, androidx.compose.ui.platform.LocalDensity provides scaled) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalMiExtras provides extras, LocalMiLayout provides layout, LocalMiAppearance provides appearance, LocalMiContrast provides contrast,
+        androidx.compose.ui.platform.LocalDensity provides scaled,
+    ) {
         MaterialExpressiveTheme(
             colorScheme = animated(scheme),
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = if (appearance.motion == "standard") MotionScheme.standard() else MotionScheme.expressive(),
             shapes = shapesFor((if (custom) spec.corners else 1f) * layout.cornerScale),
-            typography = MiTypography,
+            typography = typographyOf(appearance.font),
             content = content,
         )
     }

@@ -81,6 +81,11 @@ import kotlinx.coroutines.withContext
 
 private enum class KeyOp { BACKUP, RESTORE }
 
+/** v2.1.0: a Settings page to open next time the Settings tab shows (category key, e.g. "recovery"). */
+object SettingsNav {
+    val request = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnostics: () -> Unit = {}) {
@@ -109,6 +114,9 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
 
     // v1.4.0: categories → one page per category (Milad: "tapping a category opens a page with ALL its settings").
     var page by rememberSaveable { mutableStateOf<String?>(null) }
+    // v2.1.0: other screens can open a page directly (Home's backup reminder → Recovery & backup)
+    val requested by SettingsNav.request.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(requested) { requested?.let { page = it; SettingsNav.request.value = null } }
     androidx.activity.compose.BackHandler(page != null) { page = null }
     val rtlDir = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     androidx.compose.animation.AnimatedContent(
@@ -140,31 +148,14 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
             SettingsPageHeader(pg) { page = null }
             when (pg) {
                 "appearance" -> {
-                    SectionCard(stringResource(R.string.settings_appearance), icon = R.drawable.ms_palette) {
-                        Text(stringResource(R.string.theme), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
-                        Spacer(Modifier.height(8.dp))
-                        val modes = listOf(ThemeMode.SYSTEM to R.string.theme_system, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark)
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            modes.forEachIndexed { i, (m, res) ->
-                                SegmentedButton(
-                                    selected = settings.theme == m,
-                                    onClick = { scope.launch { graph.settings.setTheme(m) } },
-                                    shape = SegmentedButtonDefaults.itemShape(i, modes.size),
-                                ) { Text(stringResource(res)) }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        SwitchRow(stringResource(R.string.amoled), stringResource(R.string.amoled_desc), settings.amoled,
-                            { scope.launch { graph.settings.setAmoled(it) } }, R.drawable.ms_dark_mode)
-                        if (Build.VERSION.SDK_INT >= 31) {
-                            SwitchRow(stringResource(R.string.dynamic_color), stringResource(R.string.dynamic_color_desc), settings.dynamicColor,
-                                { scope.launch { graph.settings.setDynamic(it) } }, R.drawable.ms_palette)
-                        }
-                    }
+                    // v2.1.0: live light/dark preview + mode, pure black and wallpaper colours in one card at the top
+                    AppearancePreviewCard(settings)
                     // v1.5.0 #69 themes, #70 text size, #67 launcher icon, #68 start page
                     ThemeStudioCard(settings.dynamicColor && Build.VERSION.SDK_INT >= 31) { scope.launch { graph.settings.setDynamic(false) } }
                     // v2.0.0: environment (layout style) — apps grid / list, spacing, corners, cards
                     LayoutStyleCard()
+                    // v2.1.0: contrast, motion, font — next to text size
+                    ReadabilityCard()
                     TextSizeCard()
                     LauncherIconCard()
                     StartPageCard()
@@ -187,7 +178,7 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
                             }
                         }
                     }
-
+                    ResetAppearanceRow()
                 }
                 "notifications" -> NotificationsPage(settings)
                 "updates" -> UpdatesPage(settings)
@@ -254,9 +245,18 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
 
                     SectionCard(stringResource(R.string.backup_section), icon = R.drawable.ms_backup) {
                         Text(stringResource(R.string.backup_desc), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                        // v2.1.0: when the last backup on this phone was made
+                        val lastBackup by graph.v150.lastBackupAt.collectAsState()
+                        Spacer(Modifier.height(10.dp))
+                        com.milad.micloner.ui.components.StatusPill(
+                            if (lastBackup > 0) stringResource(R.string.backup_last, android.text.format.DateUtils.getRelativeTimeSpanString(lastBackup, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString())
+                            else stringResource(R.string.backup_never),
+                            if (lastBackup > 0) c.secondaryContainer else c.tertiaryContainer,
+                            if (lastBackup > 0) c.onSecondaryContainer else c.onTertiaryContainer,
+                        )
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { backupLauncher.launch("micloner-backup.micloner") }, shape = CircleShape) {
+                            Button(onClick = { backupLauncher.launch("micloner-backup-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".micloner") }, shape = CircleShape) {
                                 Icon(painterResource(R.drawable.ms_backup), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.backup_export))
                             }
@@ -344,6 +344,7 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
                             }
                         }
                         result.onSuccess {
+                            if (op == KeyOp.BACKUP) graph.v150.setLastBackupAt(System.currentTimeMillis())
                             val msg = when (op) {
                                 KeyOp.BACKUP -> R.string.backup_done
                                 KeyOp.RESTORE -> R.string.restore_done

@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /** v1.3.1 S4: "What's new" — shown once after an update, and from Settings → About. No network. */
 object WhatsNew {
-    const val VERSION = 26
+    const val VERSION = 27
     val open = MutableStateFlow(false)
 
     /** true once per update (not on a fresh install). */
@@ -47,8 +47,8 @@ object WhatsNew {
     }
 
     private val ITEMS = listOf(
-        R.string.wn_200_1, R.string.wn_200_2, R.string.wn_200_3, R.string.wn_200_4,
-        R.string.wn_200_5, R.string.wn_200_6, R.string.wn_200_7,
+        R.string.wn_210_1, R.string.wn_210_2, R.string.wn_210_3, R.string.wn_210_4,
+        R.string.wn_210_5, R.string.wn_210_6, R.string.wn_210_7,
     )
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -58,7 +58,7 @@ object WhatsNew {
         ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surfaceContainerLow) {
             Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 20.dp)) {
                 Text(stringResource(R.string.wn_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-                Text("2.0.0", style = MaterialTheme.typography.labelLarge, color = c.primary)
+                Text("2.1.0", style = MaterialTheme.typography.labelLarge, color = c.primary)
                 Spacer(Modifier.height(12.dp))
                 ITEMS.forEach { id ->
                     Row(Modifier.padding(vertical = 5.dp)) {

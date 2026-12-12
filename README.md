@@ -1,7 +1,7 @@
 # Mi Cloner
 
 **Clone Android apps and customize everything — name, icon, version, device profile, data export/import.**
-Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.0.0**.
+Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.1.0**.
 
 Mi Cloner takes an installed app (or an APK / app bundle file), repackages it under a **new package name** and re-signs it on the phone itself, so a second copy installs next to the original with its own name, icon and data.
 
@@ -66,9 +66,17 @@ Mi Cloner takes an installed app (or an APK / app bundle file), repackages it un
 
 ### Interface
 - Material 3 Expressive, lapis / turquoise / saffron palette, Vazirmatn font.
-- Light / dark / AMOLED themes, dynamic color, 13 colour themes and your own; layout styles (spacing, corners, cards, grid or list).
+- Light / dark / AMOLED themes, dynamic color, 17 colour themes and your own; layout styles (spacing, corners, cards, grid or list); contrast levels (Standard / Medium / High or follow the phone), calm or expressive motion, Vazirmatn or the phone's font.
 - Fully right-to-left aware; Persian and English (follows the phone, selectable in the app).
 - Short, interruptible launch animation; launcher shortcuts; "What's new" sheet.
+
+### New in 2.1.0
+- **Look & mode** card at the top of Settings → Appearance: the current theme drawn as two live phones (light and dark) with its palette; tap a phone to switch mode. Pure black and wallpaper colours live right under it.
+- **Readability & motion:** contrast levels for every theme — including the phone's wallpaper colours — computed with Material Color Utilities (Medium: text 7:1, accents 4.5:1; High: text 11:1, accents 7:1), or follow Android 14+'s own contrast setting; calm (standard) or expressive motion; Vazirmatn or the phone's font. The clone lock screen follows the chosen look too.
+- **Four new colour themes:** Āsemān, Nārenj, Pesteh, Lājvard.
+- **Clones:** sort by original app, plus a Reverse order switch for every sort.
+- **Backups:** dated file name, "Last backup" in Settings, and a gentle Home reminder when there has been no backup for 30 days (Later hides it for two weeks).
+- **Polish:** section icons in tinted tiles, switches with a check mark, haptics and proper TalkBack roles, animated empty states, a greeting on Home, and **Reset appearance** (keeps "My themes").
 
 ### New in 2.0.0
 - **Permanent delete:** deleting a clone wipes it and everything Mi Cloner kept for it (record, note, tags, icon, rollback copy, safety backups, build scratch, exported APKs, shortcuts, folder, pin, history lines). "Recently deleted" is gone; whatever it still held is purged on the first start of 2.0.0. Single deletes are confirmed too.

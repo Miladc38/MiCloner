@@ -1885,4 +1885,57 @@
         <item quantity="one">%d app removed</item>
         <item quantity="other">%d apps removed</item>
     </plurals>
+
+    <!-- v2.1.0 -->
+    <string name="sort_source">By original app</string>
+    <string name="backup_last">Last backup: %1$s</string>
+    <string name="backup_never">No backup on this phone yet</string>
+    <string name="home_greet_morning">Good morning</string>
+    <string name="home_greet_afternoon">Good afternoon</string>
+    <string name="home_greet_evening">Good evening</string>
+    <string name="home_greet_night">Good night</string>
+    <string name="home_backup_title">Back up your clones</string>
+    <string name="home_backup_desc">One encrypted file keeps your clones’ settings, groups, presets and themes safe.</string>
+    <string name="home_backup_now">Back up now</string>
+    <string name="home_backup_later">Later</string>
+    <string name="ap_title">Look &amp; mode</string>
+    <string name="ap_desc">Your current theme in light and dark. Tap a phone to use that mode.</string>
+    <string name="ap_sw_primary">Primary</string>
+    <string name="ap_sw_secondary">Secondary</string>
+    <string name="ap_sw_tertiary">Tertiary</string>
+    <string name="ap_sw_accent">Accent</string>
+    <string name="ap_sw_surface">Surface</string>
+    <string name="ap_reset">Reset appearance</string>
+    <string name="ap_reset_title">Reset appearance?</string>
+    <string name="ap_reset_body">Theme, mode, layout, contrast, motion, font and text size go back to Mi Cloner’s defaults. Your saved “My themes” are kept.</string>
+    <string name="ap_reset_ok">Reset</string>
+    <string name="rd_title">Readability &amp; motion</string>
+    <string name="rd_desc">Stronger contrast makes text and buttons stand out in every theme, including your wallpaper colours.</string>
+    <string name="rd_contrast">Contrast</string>
+    <string name="rd_contrast_system">Phone</string>
+    <string name="rd_contrast_standard">Standard</string>
+    <string name="rd_contrast_medium">Medium</string>
+    <string name="rd_contrast_high">High</string>
+    <string name="rd_contrast_system_hint">Follows Settings → Accessibility → Contrast on your phone.</string>
+    <string name="rd_motion">Motion</string>
+    <string name="rd_motion_expressive">Expressive</string>
+    <string name="rd_motion_standard">Calm</string>
+    <string name="rd_font">Font</string>
+    <string name="rd_font_vazirmatn">Vazirmatn</string>
+    <string name="rd_font_system">Phone font</string>
+    <string name="th_aseman">Āsemān</string>
+    <string name="thm_aseman">Clear sky blue</string>
+    <string name="th_narenj">Nārenj</string>
+    <string name="thm_narenj">Bitter orange &amp; leaf</string>
+    <string name="th_pesteh">Pesteh</string>
+    <string name="thm_pesteh">Pistachio green</string>
+    <string name="th_lajvar">Lājvard</string>
+    <string name="thm_lajvar">Lapis &amp; gold</string>
+    <string name="wn_210_1">Appearance has a new top card: your theme drawn as two live phones (light and dark) with its palette — tap a phone to switch mode. Pure black and wallpaper colours sit right under it.</string>
+    <string name="wn_210_2">Readability &amp; motion: contrast levels (Phone / Standard / Medium / High) for every theme, including wallpaper colours; calmer motion if you prefer; and the phone’s own font as an alternative to Vazirmatn.</string>
+    <string name="wn_210_3">Four new colour themes: Āsemān, Nārenj, Pesteh and Lājvard.</string>
+    <string name="wn_210_4">Clones: sort by original app, and a “Reverse order” switch for every sort.</string>
+    <string name="wn_210_5">Backups: the file name now carries the date, Settings shows when your last backup was made, and Home gently reminds you when there’s been none for a month.</string>
+    <string name="wn_210_6">Polish: section icons in soft tinted tiles, switches with a check mark and a light vibration, livelier empty states, a greeting on Home, and the clone lock screen now follows your theme.</string>
+    <string name="wn_210_7">“Reset appearance” at the bottom of Appearance brings back the default look in one tap (your own themes stay).</string>
 </resources>

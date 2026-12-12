@@ -56,8 +56,38 @@ class V150UiTest {
             val high = com.milad.micloner.engine.color.ColorUtils.lstarFromArgb(s.getValue("surfaceContainerHighest"))
             assertTrue(spec.id, if (dark) high > low else high < low)
         }
-        assertEquals(13, ThemeKit.PRESETS.map { it.id }.toSet().size)
+        assertEquals(17, ThemeKit.PRESETS.map { it.id }.toSet().size)
         assertEquals("ayineh", ThemeKit.PRESETS.first().id)
+    }
+
+    /** v2.1.0 contrast levels: Standard is untouched, Medium and High reach their targets for every preset in both modes. */
+    @Test fun contrastLevelsReachTheirTargets() {
+        val textPairs = listOf("primary" to "onPrimary", "primaryContainer" to "onPrimaryContainer", "secondaryContainer" to "onSecondaryContainer",
+            "tertiary" to "onTertiary", "tertiaryContainer" to "onTertiaryContainer", "error" to "onError", "errorContainer" to "onErrorContainer",
+            "surface" to "onSurface", "surfaceContainerHighest" to "onSurface", "surfaceVariant" to "onSurfaceVariant", "background" to "onBackground",
+            "inverseSurface" to "inverseOnSurface")
+        val custom = ThemeKit.Spec("my:x", "Mine", 0xFFFFEB3B.toInt(), 0xFF00FF00.toInt(), null, ThemeKit.Style.VIBRANT, 1.5f, 1f, true, 1f)
+        for (spec in ThemeKit.PRESETS + custom) for (dark in listOf(false, true)) {
+            val base = ThemeKit.scheme(spec, dark)
+            assertEquals(base, ThemeKit.withContrast(base, 0.0))
+            for ((level, text, accent) in listOf(Triple(0.5, 7.0, 4.5), Triple(1.0, 11.0, 7.0))) {
+                val s = ThemeKit.withContrast(base, level)
+                assertEquals(base.keys, s.keys)
+                for ((bg, fg) in textPairs) {
+                    val r = ThemeKit.contrast(s.getValue(bg), s.getValue(fg))
+                    assertTrue("${spec.id} dark=$dark level=$level $fg on $bg = $r", r >= text - 0.01)
+                }
+                for (k in listOf("primary", "tertiary", "error", "outline")) {
+                    val r = ThemeKit.contrast(s.getValue("surface"), s.getValue(k))
+                    assertTrue("${spec.id} dark=$dark level=$level $k on surface = $r", r >= accent - 0.01)
+                }
+                // hue survives: a blue theme stays blue
+                val h0 = com.milad.micloner.engine.color.Hct.fromInt(base.getValue("primary")).hue
+                val p1 = com.milad.micloner.engine.color.Hct.fromInt(s.getValue("primary"))
+                val h1 = p1.hue
+                if (spec.style != ThemeKit.Style.MONO && p1.chroma > 12.0) assertTrue("${spec.id} hue $h0 → $h1", kotlin.math.abs(((h1 - h0 + 540.0) % 360.0) - 180.0) < 25.0)
+            }
+        }
     }
 
     /** #78 patch once, sign many: the 2nd clone of the same source reuses the analysis and still gets its own rename + signature. #80 timings. */

@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** v1.3.1 S1/S2: list sorting shared by the Apps and Clones screens (pure, unit-tested). */
 object ListSorting {
-    enum class Mode { NAME, UPDATED, SIZE, CREATED, INSTALLED, TARGET_SDK }
+    enum class Mode { NAME, UPDATED, SIZE, CREATED, INSTALLED, TARGET_SDK, /** v2.1.0: Clones by the app they were made from. */ SOURCE }
 
     fun parse(s: String?): Mode = runCatching { Mode.valueOf((s ?: "NAME").uppercase()) }.getOrDefault(Mode.NAME)
 
@@ -19,6 +19,8 @@ object ListSorting {
         installed: (T) -> Long = { 0L }, targetSdk: (T) -> Int = { 0 },
         /** v1.4.0: flips the mode's natural order (A→Z, newest, largest, highest SDK). Pinned items stay first. */
         descending: Boolean = false,
+        /** v2.1.0: the source app's name, for [Mode.SOURCE]. */
+        source: (T) -> String = { "" },
     ): List<T> {
         val col = Collator.getInstance(locale).apply { strength = Collator.SECONDARY }
         val byName = Comparator<T> { a, b -> col.compare(label(a), label(b)) }
@@ -28,6 +30,7 @@ object ListSorting {
             Mode.SIZE -> compareByDescending<T> { size(it) }.then(byName)
             Mode.INSTALLED -> compareByDescending<T> { installed(it) }.then(byName)
             Mode.TARGET_SDK -> compareByDescending<T> { targetSdk(it) }.then(byName)
+            Mode.SOURCE -> Comparator<T> { a, b -> col.compare(source(a), source(b)) }.then(byName)
         }
         return items.sortedWith(compareBy<T> { if (key(it) in pinned) 0 else 1 }.then(if (descending) cmp.reversed() else cmp))
     }

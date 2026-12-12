@@ -137,7 +137,12 @@ class MainActivity : AppCompatActivity() {
             val layout = androidx.compose.runtime.remember(appsLayout, density, corners, cards) {
                 com.milad.micloner.ui.theme.MiLayout(density, corners, cards, appsLayout == "list")
             }
-            MiClonerTheme(settings, themeId, myThemes, textScale, layout) {
+            // v2.1.0 contrast, motion and font
+            val contrast by graph.v150.contrast.collectAsStateWithLifecycle()
+            val motion by graph.v150.motion.collectAsStateWithLifecycle()
+            val font by graph.v150.font.collectAsStateWithLifecycle()
+            val appearance = androidx.compose.runtime.remember(contrast, motion, font) { com.milad.micloner.ui.theme.MiAppearance(contrast, motion, font) }
+            MiClonerTheme(settings, themeId, myThemes, textScale, layout, appearance) {
                 val dark = LocalMiExtras.current.isDark
                 LaunchedEffect(dark) {
                     enableEdgeToEdge(

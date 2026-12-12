@@ -50,6 +50,13 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.milad.micloner.ui.LocalGraph
+import com.milad.micloner.R
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 
 /**
  * Real app icon, rendered once at its display size and cached (memory LRU + WebP on disk).
@@ -122,10 +129,15 @@ fun SectionCard(
             if (title != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (icon != null) {
-                        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
+                        // v2.1.0: the section icon sits in a soft tinted tile (Pixel-settings style) instead of floating bare
+                        Box(
+                            Modifier.size(34.dp).clip(RoundedCornerShape(l.r(12.dp))).background(c.primaryContainer.copy(alpha = 0.75f)),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(painterResource(icon), null, tint = c.onPrimaryContainer, modifier = Modifier.size(19.dp)) }
+                        Spacer(Modifier.width(12.dp))
                     }
-                    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f)
+                        .semantics { heading() })
                     trailing?.invoke()
                 }
                 Spacer(Modifier.height(l.sp(12.dp)))
@@ -144,9 +156,15 @@ fun SwitchRow(
     icon: Int? = null,
     enabled: Boolean = true,
 ) {
+    // v2.1.0: a light tick on every switch flip, and the row reads as one switch to TalkBack
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val flip: (Boolean) -> Unit = { v ->
+        haptics.performHapticFeedback(if (v) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff)
+        onChange(v)
+    }
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .clickable(enabled = enabled) { onChange(!checked) }
+            .toggleable(value = checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = flip)
             .padding(vertical = com.milad.micloner.ui.theme.LocalMiLayout.current.sp(10.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -162,7 +180,8 @@ fun SwitchRow(
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled,
+            thumbContent = if (checked) { { Icon(painterResource(R.drawable.ms_check), null, Modifier.size(SwitchDefaults.IconSize)) } } else null)
     }
 }
 
@@ -232,14 +251,30 @@ fun SourceIcon(packageName: String, fromFile: Boolean, apks: List<java.io.File>,
  * v2.0.0: one friendly empty state for lists and grids — an icon in a soft tinted circle over a short line of text,
  * instead of bare grey text.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun EmptyHint(icon: Int, text: String, modifier: Modifier = Modifier) {
+fun EmptyHint(icon: Int, text: String, modifier: Modifier = Modifier, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     val c = MaterialTheme.colorScheme
-    Column(modifier.fillMaxWidth().padding(vertical = 56.dp, horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(88.dp).clip(CircleShape).background(c.secondaryContainer.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null, tint = c.onSecondaryContainer, modifier = Modifier.size(40.dp))
+    // v2.1.0: an expressive cookie shape that turns slowly behind the icon, a springy entrance and an optional action
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { enter.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 300f)) }
+    val spin = rememberInfiniteTransition(label = "empty")
+    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(30_000, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "a")
+    val shape = androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape()
+    Column(
+        modifier.fillMaxWidth().padding(vertical = 56.dp, horizontal = 32.dp)
+            .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f); val k = 0.85f + 0.15f * enter.value; scaleX = k; scaleY = k },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(96.dp).graphicsLayer { rotationZ = angle }.clip(shape).background(c.secondaryContainer.copy(alpha = 0.8f)))
+            Icon(painterResource(icon), null, tint = c.onSecondaryContainer, modifier = Modifier.size(42.dp))
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(16.dp))
+            androidx.compose.material3.FilledTonalButton(onClick = onAction, shape = CircleShape) { Text(actionLabel) }
+        }
     }
 }

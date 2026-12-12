@@ -192,7 +192,9 @@ fun ClonesScreen(onPickApp: () -> Unit, onSelectionMode: (Boolean) -> Unit = {})
     // v1.4.1 tags (research/12 #1): AND filter over the chips
     var tagFilter by remember { mutableStateOf(emptyList<String>()) }
     val allTags = remember(records) { com.milad.micloner.engine.CloneTags.all(records.map { it.tags }) }
-    val sortedRows = remember(rows0, query, settings.cloneSort, tagFilter) {
+    // v2.1.0: "By original app" order and a Reverse-order switch
+    val sortDesc by graph.v150.cloneSortDesc.collectAsState()
+    val sortedRows = remember(rows0, query, settings.cloneSort, tagFilter, sortDesc) {
         val mode = com.milad.micloner.engine.ListSorting.parse(settings.cloneSort)
         com.milad.micloner.engine.ListSorting.sort(
             rows0.filter {
@@ -201,6 +203,8 @@ fun ClonesScreen(onPickApp: () -> Unit, onSelectionMode: (Boolean) -> Unit = {})
             },
             mode, emptySet(), { it.record.clonePackage }, { it.record.label },
             updated = { if (mode == com.milad.micloner.engine.ListSorting.Mode.CREATED) it.record.createdAt else it.record.updatedAt },
+            descending = sortDesc,
+            source = { it.record.sourceLabel },
         )
     }
     val rows = remember(sortedRows) { sortedRows.filter { !it.hidden } }
@@ -316,13 +320,20 @@ fun ClonesScreen(onPickApp: () -> Unit, onSelectionMode: (Boolean) -> Unit = {})
                         com.milad.micloner.ui.components.CircleIconButton(R.drawable.ms_tune, stringResource(R.string.clones_more), { sortOpen = true },
                             Modifier.padding(start = 8.dp), size = 52.dp)
                         DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }, shape = MaterialTheme.shapes.medium) {
-                            listOf("NAME" to R.string.sort_name, "CREATED" to R.string.sort_created, "UPDATED" to R.string.sort_updated).forEach { (k, l) ->
+                            listOf("NAME" to R.string.sort_name, "CREATED" to R.string.sort_created, "UPDATED" to R.string.sort_updated,
+                                "SOURCE" to R.string.sort_source).forEach { (k, l) ->
                                 DropdownMenuItem(
                                     text = { Text(stringResource(l)) },
                                     leadingIcon = { if (settings.cloneSort == k) Icon(painterResource(R.drawable.ms_check), null) },
                                     onClick = { sortOpen = false; scope.launch { graph.settings.setCloneSort(k) } },
                                 )
                             }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.sort_reverse)) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ms_swap_vert), null) },
+                                trailingIcon = { if (sortDesc) Icon(painterResource(R.drawable.ms_check), null) },
+                                onClick = { graph.v150.setCloneSortDesc(!sortDesc) },
+                            )
                             androidx.compose.material3.HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.rec_find)) },

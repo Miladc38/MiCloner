@@ -97,6 +97,8 @@ class HomeActions(
     val createFromData: () -> Unit,
     val openDiagnostics: () -> Unit,
     val openActivity: () -> Unit,
+    /** v2.1.0: Settings → Recovery & backup (from the backup reminder). */
+    val openBackup: () -> Unit = openSettings,
 )
 
 /**
@@ -150,6 +152,15 @@ fun HomeDashboard(a: HomeActions) {
                 }
             }
 
+            // ---- v2.1.0 backup reminder: clones exist and no backup in 30 days; "Later" hides it for two weeks ----------
+            val lastBackup by graph.v150.lastBackupAt.collectAsState()
+            val nudgeUntil by graph.v150.backupNudgeUntil.collectAsState()
+            val showBackup = live.isNotEmpty() && now >= nudgeUntil && (lastBackup == 0L || now - lastBackup > 30L * 24 * 3_600_000L)
+            AnimatedVisibility(showBackup, enter = expandVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                BackupNudgeCard(lastBackup, onBackup = a.openBackup,
+                    onLater = { graph.v150.snoozeBackupNudge(System.currentTimeMillis() + 14L * 24 * 3_600_000L) })
+            }
+
             StatusRow(a)
             QuickActions(a)
             RecentActivity(a)
@@ -159,7 +170,41 @@ fun HomeDashboard(a: HomeActions) {
 
 @Composable
 private fun HomeTitle() {
-    Text("Mi Cloner", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 4.dp))
+    // v2.1.0: a quiet greeting for the time of day under the title
+    val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+    val greet = when (hour) { in 5..11 -> R.string.home_greet_morning; in 12..16 -> R.string.home_greet_afternoon; in 17..21 -> R.string.home_greet_evening; else -> R.string.home_greet_night }
+    Column(Modifier.padding(horizontal = 4.dp)) {
+        Text(stringResource(greet), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Mi Cloner", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** v2.1.0: friendly reminder to keep a fresh .micloner backup. */
+@Composable
+private fun BackupNudgeCard(lastBackup: Long, onBackup: () -> Unit, onLater: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(c.secondaryContainer).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(c.onSecondaryContainer.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ms_backup), null, tint = c.onSecondaryContainer, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.home_backup_title), style = MaterialTheme.typography.titleMedium, color = c.onSecondaryContainer)
+            Text(
+                if (lastBackup > 0) stringResource(R.string.backup_last, android.text.format.DateUtils.getRelativeTimeSpanString(lastBackup, System.currentTimeMillis(), android.text.format.DateUtils.DAY_IN_MILLIS).toString())
+                else stringResource(R.string.home_backup_desc),
+                style = MaterialTheme.typography.bodySmall, color = c.onSecondaryContainer.copy(alpha = 0.8f),
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = onBackup, shape = CircleShape) { Text(stringResource(R.string.home_backup_now)) }
+                TextButton(onClick = onLater) { Text(stringResource(R.string.home_backup_later), color = c.onSecondaryContainer) }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
