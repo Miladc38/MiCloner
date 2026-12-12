@@ -133,10 +133,8 @@ fun ClonesScreen(onPickApp: () -> Unit, onSelectionMode: (Boolean) -> Unit = {})
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val allRecords by graph.clones.clones.collectAsState(emptyList())
-    // v1.3.2 S14: uninstalled-through-Mi-Cloner clones live in "Recently deleted" for 30 days
+    // v2.0.0 #1: deleting is permanent; records still marked deleted by 1.x are hidden until the start-up purge wipes them
     val records = remember(allRecords) { allRecords.filter { !it.isDeleted } }
-    val deletedRecords = remember(allRecords) { allRecords.filter { it.isDeleted }.sortedByDescending { it.deletedAt } }
-    var showDeleted by remember { mutableStateOf(false) }
     var showActivity by remember { mutableStateOf(false) }
     val saveAllLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) scope.launch {
@@ -233,7 +231,7 @@ fun ClonesScreen(onPickApp: () -> Unit, onSelectionMode: (Boolean) -> Unit = {})
 
     Box(Modifier.fillMaxSize()) {
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(84.dp),
+        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(com.milad.micloner.ui.theme.LocalMiLayout.current.gridCell),
         modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(0f to glow, 0.35f to c.background)),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = com.milad.micloner.ui.components.navClearance()),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -299,11 +297,6 @@ fun ClonesScreen(onPickApp: () -> Unit, onSelectionMode: (Boolean) -> Unit = {})
         }
         if (records.isEmpty()) {
             item(key = "empty", span = full) { EmptyState(onPickApp) }
-            if (deletedRecords.isNotEmpty()) item(key = "deleted-empty", span = full) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    TextButton({ showDeleted = true }) { Text(stringResource(R.string.deleted_entry, deletedRecords.size)) }
-                }
-            }
         } else {
             item(key = "search", span = full) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,11 +378,6 @@ fun ClonesScreen(onPickApp: () -> Unit, onSelectionMode: (Boolean) -> Unit = {})
                                 leadingIcon = { Icon(painterResource(if (showHidden) R.drawable.ms_visibility_off else R.drawable.ms_visibility), null) },
                                 trailingIcon = { if (showHidden) Icon(painterResource(R.drawable.ms_check), null) },
                                 onClick = { sortOpen = false; showHidden = !showHidden },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.deleted_entry, deletedRecords.size)) },
-                                leadingIcon = { Icon(painterResource(R.drawable.ms_delete), null) },
-                                onClick = { sortOpen = false; showDeleted = true },
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.activity_title)) },
@@ -525,7 +513,6 @@ fun ClonesScreen(onPickApp: () -> Unit, onSelectionMode: (Boolean) -> Unit = {})
         onChanged = { refreshTick++ },
     )
     }
-    if (showDeleted) RecentlyDeletedSheet(deletedRecords) { showDeleted = false }
     if (showActivity) ActivitySheet { showActivity = false }
     if (newGroup || editGroup != null) {
         GroupDialog(

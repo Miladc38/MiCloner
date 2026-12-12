@@ -107,6 +107,12 @@ internal class FolderStore private constructor(private val prefs: SharedPreferen
         s.copy(assign = a)
     }
 
+    /** v2.0.0: a permanently deleted clone leaves no folder assignment behind. */
+    fun forget(clonePackages: Collection<String>) {
+        val set = clonePackages.toSet()
+        if (state.value.assign.keys.any { it in set }) update { s -> s.copy(assign = s.assign - set) }
+    }
+
     /** Moves one clone into [id] (null = no folder). */
     fun moveTo(clonePackage: String, id: String?) = moveMany(listOf(clonePackage), id)
 

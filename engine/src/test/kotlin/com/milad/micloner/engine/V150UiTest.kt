@@ -56,7 +56,7 @@ class V150UiTest {
             val high = com.milad.micloner.engine.color.ColorUtils.lstarFromArgb(s.getValue("surfaceContainerHighest"))
             assertTrue(spec.id, if (dark) high > low else high < low)
         }
-        assertEquals(10, ThemeKit.PRESETS.map { it.id }.toSet().size)
+        assertEquals(13, ThemeKit.PRESETS.map { it.id }.toSet().size)
         assertEquals("ayineh", ThemeKit.PRESETS.first().id)
     }
 

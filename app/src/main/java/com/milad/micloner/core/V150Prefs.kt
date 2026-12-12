@@ -59,8 +59,11 @@ class V150Prefs(context: Context) {
     val backupCompression: StateFlow<String> = _comp.asStateFlow()
     fun setBackupCompression(v: String) { p.edit().putString("backupCompression", v).apply(); _comp.value = v }
 
-    /** #59 password protection for backups: "pbkdf2" (default, compatible) or "argon2id". */
-    private val _kdf = str("backupKdf", "pbkdf2")
+    /**
+     * #59 password protection for backups: "argon2id" or "pbkdf2" (readable by Mi Cloner 1.2–1.4).
+     * v2.0.0: Argon2id (and zstd above) are the defaults on a fresh install; a choice the user saved is kept as it is.
+     */
+    private val _kdf = str("backupKdf", "argon2id")
     val backupKdf: StateFlow<String> = _kdf.asStateFlow()
     fun setBackupKdf(v: String) { p.edit().putString("backupKdf", v).apply(); _kdf.value = v }
 
@@ -69,10 +72,33 @@ class V150Prefs(context: Context) {
     val nameTemplate: StateFlow<String> = _nameTpl.asStateFlow()
     fun setNameTemplate(v: String) { val t = v.take(60).ifBlank { "{app}" }; p.edit().putString("nameTemplate", t).apply(); _nameTpl.value = t }
 
+    // ---- v2.0.0 layout style ("environment"): every value is applied app-wide at once (live preview) ----------------
+
+    /** Apps screen: "grid" (icons, default) or "list" (Morphe-style cards with name, package and version). */
+    private val _appsLayout = str("appsLayout", "grid")
+    val appsLayout: StateFlow<String> = _appsLayout.asStateFlow()
+    fun setAppsLayout(v: String) { p.edit().putString("appsLayout", v).apply(); _appsLayout.value = v }
+
+    /** Spacing: "compact", "comfortable" (default) or "roomy". */
+    private val _density = str("uiDensity", "comfortable")
+    val density: StateFlow<String> = _density.asStateFlow()
+    fun setDensity(v: String) { p.edit().putString("uiDensity", v).apply(); _density.value = v }
+
+    /** Corners: "round" (default), "soft" or "sharp" — on top of the theme's own corner setting. */
+    private val _corners = str("uiCorners", "round")
+    val corners: StateFlow<String> = _corners.asStateFlow()
+    fun setCorners(v: String) { p.edit().putString("uiCorners", v).apply(); _corners.value = v }
+
+    /** Cards: "tonal" (filled, default), "outlined" or "elevated". */
+    private val _cards = str("uiCards", "tonal")
+    val cards: StateFlow<String> = _cards.asStateFlow()
+    fun setCards(v: String) { p.edit().putString("uiCards", v).apply(); _cards.value = v }
+
     fun exportJson(): String = org.json.JSONObject()
         .put("textScale", _textScale.value.toDouble()).put("theme", _theme.value).put("myThemes", _myThemes.value)
         .put("launcherIcon", _icon.value).put("startTab", _start.value)
-        .put("backupCompression", _comp.value).put("backupKdf", _kdf.value).put("nameTemplate", _nameTpl.value).toString()
+        .put("backupCompression", _comp.value).put("backupKdf", _kdf.value).put("nameTemplate", _nameTpl.value)
+        .put("appsLayout", _appsLayout.value).put("uiDensity", _density.value).put("uiCorners", _corners.value).put("uiCards", _cards.value).toString()
 
     fun importJson(json: String) {
         val o = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return
@@ -81,8 +107,12 @@ class V150Prefs(context: Context) {
         if (o.has("myThemes")) setMyThemes(o.optString("myThemes", "[]"))
         if (o.has("startTab")) setStartTab(o.optString("startTab", "apps"))
         if (o.has("backupCompression")) setBackupCompression(o.optString("backupCompression", "zstd"))
-        if (o.has("backupKdf")) setBackupKdf(o.optString("backupKdf", "pbkdf2"))
+        if (o.has("backupKdf")) setBackupKdf(o.optString("backupKdf", "argon2id"))
         if (o.has("nameTemplate")) setNameTemplate(o.optString("nameTemplate", "{app}"))
         if (o.has("launcherIcon")) setLauncherIcon(o.optString("launcherIcon", "default"))
+        if (o.has("appsLayout")) setAppsLayout(o.optString("appsLayout", "grid"))
+        if (o.has("uiDensity")) setDensity(o.optString("uiDensity", "comfortable"))
+        if (o.has("uiCorners")) setCorners(o.optString("uiCorners", "round"))
+        if (o.has("uiCards")) setCards(o.optString("uiCards", "tonal"))
     }
 }

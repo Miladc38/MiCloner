@@ -19,8 +19,6 @@ class CloneUi(
     val exportData: (List<CloneRecord>) -> Unit = {},
     /** v1.3.2: key missing → uninstall + rebuild with a new key (guided; data export/import around it). */
     val rekey: (CloneRecord) -> Unit = {},
-    /** v1.3.2 S14: rebuild a recently deleted clone (same package + key). */
-    val restoreDeleted: (CloneRecord) -> Unit = {},
     /** v1.3.2 S14: install the saved previous version. */
     val rollback: (CloneRecord) -> Unit = {},
     /** v1.4.1 #24: create a clone from a .mcdata file. */

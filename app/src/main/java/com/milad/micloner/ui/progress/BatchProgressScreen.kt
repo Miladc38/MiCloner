@@ -174,7 +174,7 @@ private fun ItemIcon(item: CloneJobState, size: androidx.compose.ui.unit.Dp) {
         icon != null -> Image(icon.asImageBitmap(), null, Modifier.size(size))
         // Batch icons are rendered lazily during the build; once installed, show the clone's real icon.
         item.phase == JobPhase.DONE -> AppIcon(item.params.clonePackage, size)
-        else -> AppIcon(item.params.sourcePackage, size)
+        else -> com.milad.micloner.ui.components.SourceIcon(item.params.sourcePackage, item.params.fromFile, item.params.sourceApks, size)
     }
 }
 

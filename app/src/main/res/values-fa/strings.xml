@@ -838,13 +838,6 @@
     <string name="rollback_failed">برگشت ناموفق بود: %1$s</string>
     <string name="rollback_keep">نگه داشتن نسخهٔ قبلی</string>
     <string name="rollback_keep_desc">پیش از هر به‌روزرسانی، APK قبلی نگه داشته شود تا بتوانید برگردید (داده‌ها می‌مانند).</string>
-    <string name="deleted_entry">حذف‌شده‌های اخیر (%1$d)</string>
-    <string name="deleted_title">حذف‌شده‌های اخیر</string>
-    <string name="deleted_body">کلون‌هایی که حذف کردید ۳۰ روز اینجا می‌مانند. «بازگرداندن» آن‌ها را با همان نام بسته و کلید دوباره می‌سازد.</string>
-    <string name="deleted_empty">چیزی اینجا نیست.</string>
-    <string name="deleted_days_left">%1$d روز مانده</string>
-    <string name="deleted_restore">بازگرداندن</string>
-    <string name="deleted_forever">حذف</string>
     <string name="activity_title">تاریخچه</string>
     <string name="activity_empty">هنوز چیزی ثبت نشده.</string>
     <string name="act_created">ساخته شد</string>
@@ -1771,7 +1764,7 @@
     <string name="cl_sel_move">انتقال به پوشه</string>
     <string name="cl_sel_group">افزودن به گروه</string>
     <string name="cl_sel_unfolder">خارج کردن از پوشه</string>
-    <string name="cl_sel_delete_body">هر کلون از گوشی حذف می‌شود و ۳۰ روز در «حذف‌شده‌های اخیر» می‌ماند تا بشود دوباره ساختش.</string>
+    <string name="cl_sel_delete_body">هر کلون و همهٔ داده‌هایش برای همیشه از گوشی حذف می‌شود؛ هیچ چیزی از آن در Mi Cloner باقی نمی‌ماند و بازگرداندنی هم در کار نیست.</string>
     <string name="gr_edit_short">ویرایش</string>
     <string name="pkg_original_label">اصلی:</string>
     <string name="clone_number_chip">کلون %1$s</string>
@@ -1839,4 +1832,54 @@
     <string name="wn_178_2">این کار از روی متن‌های خود برنامه، به همهٔ زبان‌هایی که دارد، و فقط همان‌جا که آن متن‌ها به کار می‌روند انجام می‌شود؛ بقیهٔ صفحه دست نمی‌خورد.</string>
     <string name="wn_178_3">کلون‌های قبلی: ویرایش ← «حذف تبلیغات» روشن بماند ← ذخیره تا دوباره ساخته شود (داده‌ها می‌مانند).</string>
     <string name="wn_177_4">بعد از ساخت می‌بینید چه کاری انجام شد و گزارش عیب‌یابی شبکه‌های تبلیغاتی و جاهای تغییرکرده را نشان می‌دهد.</string>
+    <!-- v2.0.0: permanent delete, Apps share/delete, list layout, layout & style, bundle icons -->
+    <string name="action_share">اشتراک</string>
+    <string name="badge_clone">کلون</string>
+    <string name="apps_share_preparing">فایل‌های نصب آماده می‌شوند…</string>
+    <string name="apps_share_failed">فایل نصب این برنامه‌ها خوانده نشد.</string>
+    <string name="apps_share_title">اشتراک‌گذاری برنامه</string>
+    <string name="apps_delete_body">برنامه‌های انتخاب‌شده همراه با داده‌هایشان از گوشی حذف می‌شوند. اندروید برای هر برنامه جداگانه تأیید می‌خواهد (مگر Shizuku یا روت روشن باشد).</string>
+    <string name="ls_title">سبک و چیدمان</string>
+    <string name="ls_desc">حال‌وهوای کلی برنامه را انتخاب کنید یا هر بخش را جدا تنظیم کنید. هر تغییر همین حالا در همهٔ برنامه دیده می‌شود.</string>
+    <string name="ls_env_expressive">رسا</string>
+    <string name="ls_env_airy">دلباز</string>
+    <string name="ls_env_cards">کارتی</string>
+    <string name="ls_env_compact">فشرده</string>
+    <string name="ls_apps">نمایش برنامه‌ها</string>
+    <string name="ls_apps_grid">شبکه</string>
+    <string name="ls_apps_list">فهرست</string>
+    <string name="ls_density">فاصله‌ها</string>
+    <string name="ls_density_compact">فشرده</string>
+    <string name="ls_density_comfortable">متعادل</string>
+    <string name="ls_density_roomy">دلباز</string>
+    <string name="ls_corners">گوشه‌ها</string>
+    <string name="ls_corners_round">گرد</string>
+    <string name="ls_corners_soft">نرم</string>
+    <string name="ls_corners_sharp">تیز</string>
+    <string name="ls_cards">کارت‌ها</string>
+    <string name="ls_cards_tonal">پررنگ</string>
+    <string name="ls_cards_outlined">خط‌دار</string>
+    <string name="ls_cards_elevated">برجسته</string>
+    <string name="ls_preview">پیش‌نمایش زنده</string>
+    <string name="th_shab">شب</string>
+    <string name="thm_shab">آبی نیمه‌شب</string>
+    <string name="th_nilufar">نیلوفر</string>
+    <string name="thm_nilufar">یاسیِ شاداب</string>
+    <string name="th_mes">مس</string>
+    <string name="thm_mes">مسِ گرم و فیروزه</string>
+    <string name="wn_200_1">حذف کلون حالا برای همیشه است: خود کلون و همهٔ چیزهایی که Mi Cloner برایش نگه می‌داشت (پشتیبان‌ها، آیکون، میان‌برها، پوشه، یادداشت، تاریخچه و …) پاک می‌شود. «حذف‌شده‌های اخیر» برداشته شد و موارد قبلی آن هم پاک شدند.</string>
+    <string name="wn_200_2">پشتیبان‌گیری: «پشتیبان کوچک‌تر و سریع‌تر (zstd)» و «محافظت قوی‌تر رمز (Argon2id)» در نصب تازه از اول روشن‌اند (انتخاب قبلی شما دست نمی‌خورد).</string>
+    <string name="wn_200_3">صفحهٔ برنامه‌ها: کنار «کلون» و «سنجاق»، «اشتراک» (فایل APK یا برای برنامه‌های چندتکه APKS) و «حذف» (اول تأیید می‌گیرد) آمد. نوار انتخاب حالا هم‌شکل تب کلون‌هاست.</string>
+    <string name="wn_200_4">نمایش فهرستی برنامه‌ها به سبک Morphe — نام، نام بسته، نسخه و حجم در کارت‌های گرد. از تنظیمات ← ظاهر ← سبک و چیدمان روشنش کنید؛ در همهٔ تب‌ها و با انتخاب چندتایی کار می‌کند.</string>
+    <string name="wn_200_5">فایل‌های چندتکه (.apks / .apkm / .xapk) که از مدیر فایل انتخاب می‌کنید حالا آیکون و نام واقعی برنامه را در ویرایشگر و صفحهٔ «در حال ساختن قرینه…» نشان می‌دهند.</string>
+    <string name="wn_200_6">سبک و چیدمان تازه: چهار حال‌وهوای آماده (رسا، دلباز، کارتی، فشرده) و تنظیم جداگانهٔ فاصله‌ها، گوشه‌ها و کارت‌ها با پیش‌نمایش زنده؛ به‌علاوهٔ سه تم رنگی تازه (شب، نیلوفر، مس) کنار رنگ‌های Material You و مشکی AMOLED.</string>
+    <string name="wn_200_7">ظاهر صیقل‌خورده‌تر: دسته‌های تنظیمات به شکل فهرست پیوستهٔ Material 3 Expressive، حالت خالیِ تازه برای فهرست‌ها و تأیید پیش از حذف تک‌کلون.</string>
+    <plurals name="apps_delete_title">
+        <item quantity="one">%1$s برنامه حذف شود؟</item>
+        <item quantity="other">%1$s برنامه حذف شود؟</item>
+    </plurals>
+    <plurals name="apps_removed_count">
+        <item quantity="one">%d برنامه حذف شد</item>
+        <item quantity="other">%d برنامه حذف شد</item>
+    </plurals>
 </resources>

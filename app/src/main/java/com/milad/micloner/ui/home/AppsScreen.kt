@@ -229,6 +229,31 @@ fun AppsScreen(settings: AppSettings, onPickApk: () -> Unit, onSelectionMode: (B
     fun toggle(pkg: String) { selection = if (pkg in selection) selection - pkg else selection + pkg }
     val selectedClones = remember(selection, recordByClone) { selection.mapNotNull { recordByClone[it] } }
     val selectedOriginals = remember(selection, recordByClone) { selection.filter { it !in recordByClone } }
+    val listMode = com.milad.micloner.ui.theme.LocalMiLayout.current.appsList
+    val appByPkg = remember(apps) { apps?.associateBy { it.packageName } ?: emptyMap() }
+    fun onAppTap(app: InstalledApp) {
+        when {
+            selecting -> toggle(app.packageName)
+            app.packageName in recordByClone -> sheetFor = recordByClone[app.packageName]!!.sourcePackage to app.packageName
+            (clonesBySource[app.packageName] ?: 0) > 0 -> sheetFor = app.packageName to null
+            else -> ui.newClone(app.packageName)
+        }
+    }
+    // v2.0.0 #3: delete (uninstall, confirmed first) and share (APK / APKS) from the selection bar
+    var deleteAsk by remember { mutableStateOf<List<String>?>(null) }
+    fun shareSelected() {
+        val items = selection.mapNotNull { p -> appByPkg[p]?.let { a -> p to (recordByClone[p]?.label ?: a.label) } }
+        selection = emptySet()
+        if (items.isEmpty()) return
+        android.widget.Toast.makeText(context, R.string.apps_share_preparing, android.widget.Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val files = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.milad.micloner.core.ApkExport.exportMany(context, items) }
+            if (files.isEmpty()) android.widget.Toast.makeText(context, R.string.apps_share_failed, android.widget.Toast.LENGTH_LONG).show()
+            else runCatching {
+                context.startActivity(android.content.Intent.createChooser(com.milad.micloner.core.ApkExport.shareManyIntent(context, files), context.getString(R.string.apps_share_title)))
+            }
+        }
+    }
 
     // Collapsing title: scrolling a grid up first folds the title away; search + tabs stay pinned.
     var headerHeight by remember { mutableIntStateOf(0) }
@@ -328,7 +353,18 @@ fun AppsScreen(settings: AppSettings, onPickApk: () -> Unit, onSelectionMode: (B
             key = { pages[it].name },
             beyondViewportPageCount = 1,
         ) { page ->
-            if (pages[page] == AppFilter.CLONED) com.milad.micloner.ui.clones.ClonedLauncherGrid(
+            if (listMode) AppList(
+                // v2.0.0 #4: Morphe-style list in every tab; Cloned keeps the Clones-tab order (folders are a grid feature)
+                list = if (pages[page] == AppFilter.CLONED) clonedVisible?.mapNotNull { appByPkg[it.record.clonePackage] } else lists?.get(page),
+                state = gridStates[page],
+                clonesBySource = clonesBySource,
+                recordByClone = recordByClone,
+                selection = selection,
+                pinned = settings.pinnedApps,
+                emptyText = if (pages[page] == AppFilter.CLONED) R.string.apps_empty_cloned else R.string.apps_empty,
+                onTap = { app -> onAppTap(app) },
+                onLongPress = { app -> toggle(app.packageName) },
+            ) else if (pages[page] == AppFilter.CLONED) com.milad.micloner.ui.clones.ClonedLauncherGrid(
                 cells = clonedVisible,
                 state = gridStates[page],
                 st = launcher,
@@ -343,14 +379,7 @@ fun AppsScreen(settings: AppSettings, onPickApk: () -> Unit, onSelectionMode: (B
                 selection = selection,
                 pinned = settings.pinnedApps,
                 emptyText = if (pages[page] == AppFilter.CLONED) R.string.apps_empty_cloned else R.string.apps_empty,
-                onTap = { app ->
-                    when {
-                        selecting -> toggle(app.packageName)
-                        app.packageName in recordByClone -> sheetFor = recordByClone[app.packageName]!!.sourcePackage to app.packageName
-                        (clonesBySource[app.packageName] ?: 0) > 0 -> sheetFor = app.packageName to null
-                        else -> ui.newClone(app.packageName)
-                    }
-                },
+                onTap = { app -> onAppTap(app) },
                 onLongPress = { app -> toggle(app.packageName) },
             )
         }
@@ -365,76 +394,60 @@ fun AppsScreen(settings: AppSettings, onPickApk: () -> Unit, onSelectionMode: (B
     ) {
         val pageList = lists?.getOrNull(pager.currentPage).orEmpty()
         val allSelected = pageList.isNotEmpty() && pageList.all { it.packageName in selection }
-        Surface(color = c.surfaceContainer, shadowElevation = 6.dp, shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)) {
-            Row(
-                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                com.milad.micloner.ui.components.CircleIconButton(R.drawable.ms_close, stringResource(R.string.cancel), { selection = emptySet() })
-                Spacer(Modifier.width(8.dp))
-                AnimatedContent(
-                    targetState = selection.size,
-                    transitionSpec = {
-                        val up = targetState > initialState
-                        (slideInVertically(spring(dampingRatio = 0.7f, stiffness = 700f)) { if (up) it else -it } + fadeIn())
-                            .togetherWith(slideOutVertically(spring(stiffness = 700f)) { if (up) -it else it } + fadeOut())
-                    },
-                    modifier = Modifier.weight(1f),
-                    label = "count",
-                ) { n ->
-                    Text(pluralStringResource(R.plurals.selected_count, n, n), style = MaterialTheme.typography.titleLarge)
-                }
-                FilledTonalIconButton(onClick = {
-                    selection = if (allSelected) selection - pageList.map { it.packageName }.toSet() else selection + pageList.map { it.packageName }
-                }) {
-                    Icon(painterResource(R.drawable.ms_select_all), stringResource(R.string.select_all))
-                }
-            }
-        }
+        // v2.0.0: the same top bar as the Clones tab (Cancel · count · Select all / None)
+        com.milad.micloner.ui.clones.SelectionTopBar(
+            count = selection.size,
+            allSelected = allSelected,
+            canSelectAll = pageList.isNotEmpty(),
+            onCancel = { selection = emptySet() },
+            onToggleAll = { selection = if (allSelected) selection - pageList.map { it.packageName }.toSet() else selection + pageList.map { it.packageName } },
+        )
     }
 
     // ---- bottom action bar (replaces the floating nav while selecting) ------------------------------
+    // v2.0.0 #3: one full-width bar like the Clones tab — icon over label, the main action in a filled pill —
+    // with Share and Delete next to Clone and Pin. At most six actions, so it always fits a phone.
     AnimatedVisibility(
         visible = selecting,
         modifier = Modifier.align(Alignment.BottomCenter),
         enter = slideInVertically(spring(dampingRatio = 0.75f, stiffness = 500f)) { it } + fadeIn(),
         exit = slideOutVertically(spring(stiffness = 700f)) { it } + fadeOut(),
     ) {
+        val l = com.milad.micloner.ui.theme.LocalMiLayout.current
         Row(
-            Modifier.navigationBarsPadding().padding(bottom = 14.dp).clip(CircleShape)
-                .background(c.surfaceContainerHighest).padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 14.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(l.r(30.dp))).background(c.surfaceContainerHighest).padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (selectedOriginals.isNotEmpty()) SelectionAction(R.drawable.ms_content_copy, stringResource(R.string.action_clone), primary = true) {
+            val onlyOriginals = selectedOriginals.isNotEmpty() && selectedClones.isEmpty()
+            val onlyClones = selectedClones.isNotEmpty() && selectedOriginals.isEmpty()
+            if (selectedOriginals.isNotEmpty()) AppsBarAction(R.drawable.ms_content_copy, stringResource(R.string.action_clone), primary = true, modifier = Modifier.weight(1f)) {
                 val pkgs = selectedOriginals; selection = emptySet(); ui.cloneMany(pkgs)
             }
-            if (selectedOriginals.isNotEmpty() && selectedClones.isEmpty()) {
+            if (onlyOriginals) {
                 val allPinned = selectedOriginals.all { it in settings.pinnedApps }
-                SelectionAction(if (allPinned) R.drawable.ms_arrow_down else R.drawable.ms_arrow_up,
-                    stringResource(if (allPinned) R.string.action_unpin else R.string.action_pin)) {
+                AppsBarAction(if (allPinned) R.drawable.ms_arrow_down else R.drawable.ms_arrow_up,
+                    stringResource(if (allPinned) R.string.action_unpin else R.string.action_pin), modifier = Modifier.weight(1f)) {
                     val pkgs = selectedOriginals; selection = emptySet(); scope.launch { graph.settings.setPinned(pkgs, !allPinned) }
                 }
             }
-            if (selectedClones.size == 1 && selectedOriginals.isEmpty()) SelectionAction(R.drawable.ms_edit, stringResource(R.string.action_edit)) {
+            if (onlyClones && selectedClones.size == 1) AppsBarAction(R.drawable.ms_edit, stringResource(R.string.action_edit), modifier = Modifier.weight(1f)) {
                 val r = selectedClones.first(); selection = emptySet(); ui.edit(r)
             }
-            if (selectedClones.isNotEmpty()) {
-                // Icons only when many actions compete for the width of a phone (delete keeps its label when there is room).
-                val compact = selectedOriginals.isNotEmpty() || selectedClones.size == 1
-                // v1.7.3 #3: update/reinstall is a plain icon button like its neighbours (no filled circle)
-                SelectionAction(R.drawable.ms_refresh, stringResource(R.string.action_update), compact = true) {
+            if (onlyClones) {
+                AppsBarAction(R.drawable.ms_refresh, stringResource(R.string.action_update), modifier = Modifier.weight(1f)) {
                     val rs = selectedClones; selection = emptySet(); ui.update(rs)
                 }
-                SelectionAction(R.drawable.ms_select_all, stringResource(R.string.am_action), compact = true) {
+                if (selectedClones.size > 1) AppsBarAction(R.drawable.ms_select_all, stringResource(R.string.am_action), modifier = Modifier.weight(1f)) {
                     val rs = selectedClones; selection = emptySet(); ui.applyMany(rs)
                 }
-                SelectionAction(R.drawable.ms_database, stringResource(R.string.action_export_data), compact = true) {
+                AppsBarAction(R.drawable.ms_database, stringResource(R.string.action_export_data), modifier = Modifier.weight(1f)) {
                     val rs = selectedClones; selection = emptySet(); ui.exportData(rs)
                 }
-                SelectionAction(R.drawable.ms_delete, stringResource(R.string.action_delete), danger = true, compact = compact) {
-                    val rs = selectedClones; selection = emptySet(); ui.delete(rs)
-                }
+            }
+            AppsBarAction(R.drawable.ms_share, stringResource(R.string.action_share), modifier = Modifier.weight(1f)) { shareSelected() }
+            AppsBarAction(R.drawable.ms_delete, stringResource(R.string.action_delete), danger = true, modifier = Modifier.weight(1f)) {
+                deleteAsk = selection.filter { it != context.packageName }
             }
         }
     }
@@ -449,23 +462,78 @@ fun AppsScreen(settings: AppSettings, onPickApk: () -> Unit, onSelectionMode: (B
     }
 
     sheetFor?.let { (src, focus) -> ClonesSheet(src, focus, onDismiss = { sheetFor = null }) }
+    deleteAsk?.let { pkgs ->
+        val clones = pkgs.mapNotNull { recordByClone[it] }
+        val originals = pkgs.filter { it !in recordByClone }
+        DeleteAppsDialog(apps = originals.size, clones = clones.size, onDismiss = { deleteAsk = null }) {
+            deleteAsk = null; selection = emptySet()
+            // clones: the permanent clone delete (#1); apps: Android's uninstall, one after another
+            if (clones.isNotEmpty()) ui.delete(clones)
+            if (originals.isNotEmpty()) graph.scope.launch {
+                var removed = 0
+                for (p in originals) if (graph.apps.isInstalled(p) && graph.uninstallClone(p)) removed++
+                graph.apps.refresh()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    if (removed > 0) android.widget.Toast.makeText(context, context.resources.getQuantityString(R.plurals.apps_removed_count, removed, removed), android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 }
 
+/** v2.0.0 #3: "Delete N apps?" — the same look as the clones' delete dialog; nothing happens until Delete is pressed. */
 @Composable
-private fun SelectionAction(icon: Int, label: String, primary: Boolean = false, danger: Boolean = false, compact: Boolean = false, onClick: () -> Unit) {
+private fun DeleteAppsDialog(apps: Int, clones: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    val bg = when { primary -> c.primary; danger -> c.errorContainer; else -> Color.Transparent }
-    val fg = when { primary -> c.onPrimary; danger -> c.onErrorContainer; else -> c.onSurface }
-    Row(
-        Modifier.clip(CircleShape).background(bg).clickable(onClickLabel = label, onClick = onClick)
-            .padding(horizontal = if (compact) 13.dp else 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val n = apps + clones
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(painterResource(R.drawable.ms_delete), null) },
+        title = {
+            Text(if (apps == 0) pluralStringResource(R.plurals.cl_sel_delete_title, n, com.milad.micloner.ui.editor.toLocalDigits(n))
+                else pluralStringResource(R.plurals.apps_delete_title, n, com.milad.micloner.ui.editor.toLocalDigits(n)))
+        },
+        text = {
+            Text(
+                when {
+                    apps == 0 -> stringResource(R.string.cl_sel_delete_body)
+                    clones == 0 -> stringResource(R.string.apps_delete_body)
+                    else -> stringResource(R.string.apps_delete_body) + "\n\n" + stringResource(R.string.cl_sel_delete_body)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        confirmButton = {
+            androidx.compose.material3.Button(onClick = onConfirm, shape = CircleShape,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = c.error, contentColor = c.onError)) {
+                Text(stringResource(R.string.action_delete))
+            }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** A selection-bar action: icon over label; [primary] sits in a filled pill (M3 Expressive active indicator). */
+@Composable
+private fun AppsBarAction(icon: Int, label: String, modifier: Modifier = Modifier, primary: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.9f else 1f, spring(dampingRatio = 0.5f, stiffness = 800f), label = "bar")
+    val fg = when { primary -> c.onPrimary; danger -> c.error; else -> c.onSurface }
+    Column(
+        modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(22.dp))
+            .clickable(interaction, androidx.compose.material3.ripple(), onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(painterResource(icon), contentDescription = if (compact) label else null, tint = fg, modifier = Modifier.size(20.dp))
-        if (!compact) {
-            Spacer(Modifier.width(8.dp))
-            Text(label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        }
+        Box(
+            Modifier.clip(CircleShape).background(if (primary) c.primary else Color.Transparent).padding(horizontal = 16.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(icon), null, tint = fg, modifier = Modifier.size(22.dp)) }
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = if (primary) c.primary else fg, maxLines = 2,
+            textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -585,8 +653,9 @@ private fun AppGrid(
     onLongPress: (InstalledApp) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
+    val l = com.milad.micloner.ui.theme.LocalMiLayout.current
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(84.dp),
+        columns = GridCells.Adaptive(l.gridCell),
         state = state,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.milad.micloner.ui.components.navClearance()),
@@ -595,11 +664,7 @@ private fun AppGrid(
         when {
             list == null -> items(24, contentType = { "placeholder" }) { LoadingTile() }
             list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                Text(
-                    stringResource(emptyText), textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 64.dp, horizontal = 24.dp),
-                    color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
-                )
+                com.milad.micloner.ui.components.EmptyHint(R.drawable.ms_search, stringResource(emptyText))
             }
             else -> items(list, key = { it.packageName }, contentType = { "app" }) { app ->
                 val record = recordByClone[app.packageName]
@@ -652,7 +717,7 @@ private fun AppTile(
     val bg by animateColorAsState(if (selected) c.secondaryContainer else Color.Transparent, spring(stiffness = 900f), label = "bg")
     Column(
         modifier
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(com.milad.micloner.ui.theme.LocalMiLayout.current.r(24.dp)))
             .background(bg)
             .combinedClickable(
                 interactionSource = interaction,
@@ -666,7 +731,7 @@ private fun AppTile(
     ) {
         Box {
             Box(Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
-                AppIcon(app.packageName, 58.dp)
+                AppIcon(app.packageName, when (com.milad.micloner.ui.theme.LocalMiLayout.current.density) { "compact" -> 52.dp; "roomy" -> 64.dp; else -> 58.dp })
                 // Subtle split-APK badge on the icon (was a noisy "• Split" text row under the label).
                 if (app.isSplit) SplitBadge(Modifier.align(Alignment.BottomStart).offset(x = (-2).dp, y = 2.dp))
                 if (cloneCount > 0) TwinBadge(Modifier.align(Alignment.BottomEnd).padding(end = 4.dp))
@@ -798,4 +863,165 @@ private fun SortFilterSheet(settings: AppSettings, onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+
+/**
+ * v2.0.0 #4: the Apps screen as a list (Settings → Appearance → Apps layout), after Morphe Manager's app picker:
+ * a rounded card per app with the icon at the start, the name in bold, the package and "v<version> · size" under it.
+ * It is a one-column grid, so every tab keeps its own saved scroll position, the collapsing header and selection.
+ */
+@Composable
+private fun AppList(
+    list: List<InstalledApp>?,
+    state: LazyGridState,
+    clonesBySource: Map<String, Int>,
+    recordByClone: Map<String, CloneRecord>,
+    selection: Set<String>,
+    pinned: Set<String>,
+    emptyText: Int,
+    onTap: (InstalledApp) -> Unit,
+    onLongPress: (InstalledApp) -> Unit,
+) {
+    val l = com.milad.micloner.ui.theme.LocalMiLayout.current
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(340.dp),
+        state = state,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = com.milad.micloner.ui.components.navClearance()),
+        verticalArrangement = Arrangement.spacedBy(l.sp(10.dp)),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        when {
+            list == null -> items(10, contentType = { "placeholder" }) { LoadingRow() }
+            list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                com.milad.micloner.ui.components.EmptyHint(R.drawable.ms_search, stringResource(emptyText))
+            }
+            else -> items(list, key = { it.packageName }, contentType = { "row" }) { app ->
+                val record = recordByClone[app.packageName]
+                AppRow(
+                    app = app,
+                    cloneCount = clonesBySource[app.packageName] ?: 0,
+                    record = record,
+                    selectionMode = selection.isNotEmpty(),
+                    selected = app.packageName in selection,
+                    pinned = app.packageName in pinned,
+                    onTap = onTap,
+                    onLongPress = onLongPress,
+                    modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadingRow() {
+    val c = MaterialTheme.colorScheme
+    val l = com.milad.micloner.ui.theme.LocalMiLayout.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(l.r(24.dp))).background(c.surfaceContainerLow).padding(l.sp(16.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconPlaceholder(48.dp)
+        Spacer(Modifier.width(16.dp))
+        Column {
+            Box(Modifier.width(120.dp).height(12.dp).clip(CircleShape).background(c.surfaceContainerHighest))
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.width(170.dp).height(9.dp).clip(CircleShape).background(c.surfaceContainerHigh))
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppRow(
+    app: InstalledApp,
+    cloneCount: Int,
+    record: CloneRecord?,
+    selectionMode: Boolean,
+    selected: Boolean,
+    pinned: Boolean,
+    onTap: (InstalledApp) -> Unit,
+    onLongPress: (InstalledApp) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = MaterialTheme.colorScheme
+    val l = com.milad.micloner.ui.theme.LocalMiLayout.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(dampingRatio = 0.55f, stiffness = 900f), label = "s")
+    val shape = RoundedCornerShape(l.r(24.dp))
+    val bg by animateColorAsState(
+        when { selected -> c.secondaryContainer; l.outlined -> c.surfaceContainerLowest; else -> c.surfaceContainerLow },
+        spring(stiffness = 900f), label = "bg",
+    )
+    val edge by animateColorAsState(
+        when { selected -> c.primary; l.outlined -> c.outlineVariant.copy(alpha = 0.8f); else -> Color.Transparent },
+        spring(stiffness = 900f), label = "edge",
+    )
+    // size is a stat of every APK: read off the main thread, once per app version
+    val size by androidx.compose.runtime.produceState<Long?>(null, app.packageName, app.lastUpdateTime) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.sizeBytes }.getOrNull() }
+    }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
+    val ltrAlign = if (rtl) TextAlign.Right else TextAlign.Left
+    Row(
+        modifier
+            .fillMaxWidth()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(if (l.elevated && !selected) Modifier.graphicsLayer { shadowElevation = 3.dp.toPx(); this.shape = shape; clip = false } else Modifier)
+            .clip(shape)
+            .background(bg)
+            .border(if (selected) 2.dp else 1.dp, edge, shape)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(),
+                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress(app) },
+                onClick = { onTap(app) },
+            )
+            .semantics { this.selected = selected }
+            .padding(horizontal = 16.dp, vertical = l.sp(14.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            AppIcon(app.packageName, if (l.density == "compact") 42.dp else 48.dp)
+            if (record?.locked == true) LockDot(Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp))
+            if (pinned) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(10.dp).clip(CircleShape)
+                .background(c.surface).padding(2.dp).clip(CircleShape).background(LocalMiExtras.current.saffron))
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(record?.label ?: app.label, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = c.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (record != null) RowChip(stringResource(R.string.badge_clone), c.tertiaryContainer, c.onTertiaryContainer)
+                else if (cloneCount > 0) RowChip(pluralStringResource(R.plurals.clone_count, cloneCount, cloneCount), c.tertiaryContainer, c.onTertiaryContainer)
+                if (app.isSplit) RowChip(stringResource(R.string.badge_split), c.secondaryContainer, c.onSecondaryContainer)
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(app.packageName, style = MaterialTheme.typography.bodyMedium.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = ltrAlign, modifier = Modifier.fillMaxWidth())
+            val v = "v" + (app.versionName ?: app.versionCode.toString()) +
+                (size?.let { "  ·  " + android.text.format.Formatter.formatShortFileSize(context, it) } ?: "")
+            Text(v, style = MaterialTheme.typography.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                color = c.onSurfaceVariant.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = ltrAlign, modifier = Modifier.fillMaxWidth())
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = selectionMode,
+            enter = scaleIn(spring(dampingRatio = 0.5f, stiffness = 700f)) + fadeIn(),
+            exit = scaleOut(spring(stiffness = 900f)) + fadeOut(),
+        ) { Row { Spacer(Modifier.width(12.dp)); SelectCheck(selected) } }
+    }
+}
+
+@Composable
+private fun RowChip(text: String, bg: Color, fg: Color) {
+    Spacer(Modifier.width(6.dp))
+    Text(
+        text, style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1, softWrap = false,
+        modifier = Modifier.clip(CircleShape).background(bg).padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }

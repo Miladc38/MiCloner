@@ -103,7 +103,8 @@ enum class MainTab(val label: Int, val icon: Int) {
 
 sealed interface EditorSource {
     data class Installed(val packageName: String) : EditorSource
-    data class ApkFile(val file: File, val info: ApkInfo, val splits: List<File> = emptyList()) : EditorSource
+    /** [bundle] = the picked .apks / .apkm / .xapk itself (v2.0.0 #5: its icon.png is a fallback icon source). */
+    data class ApkFile(val file: File, val info: ApkInfo, val splits: List<File> = emptyList(), val bundle: File? = null) : EditorSource
     data class Rebuild(val record: CloneRecord) : EditorSource
 }
 
@@ -134,7 +135,7 @@ suspend fun importApk(context: Context, uri: Uri): Result<EditorSource.ApkFile> 
         }
         val info = ApkReader.read(opened.base)
         require(!info.isSplit) { "split" }
-        EditorSource.ApkFile(opened.base, info, opened.splits)
+        EditorSource.ApkFile(opened.base, info, opened.splits, f.takeIf { opened.base != f })
     }
 }
 
@@ -259,11 +260,8 @@ fun MiClonerRoot(
                     for (r in rs) {
                         val gone = if (graph.apps.isInstalled(r.clonePackage)) graph.uninstallClone(r.clonePackage) else true
                         if (gone) {
-                            // v1.3.2 S14: kept 30 days in "Recently deleted" (record + key + icon), then purged
-                            graph.clones.update(r.clonePackage) { it.copy(deletedAt = System.currentTimeMillis()) }; removed++
-                            com.milad.micloner.core.ActivityLog.add(context, "deleted", r.clonePackage, r.label)
-                            com.milad.micloner.core.CloneShortcuts.forget(context, r.clonePackage, r.label)
-                            com.milad.micloner.core.data.SafetyBackups.forget(context, r.clonePackage)
+                            // v2.0.0 #1: permanent — the clone and everything Mi Cloner kept for it is wiped (no "Recently deleted")
+                            com.milad.micloner.core.ClonePurge.purge(graph, listOf(r)); removed++
                         }
                     }
                     graph.apps.refresh()
@@ -286,17 +284,6 @@ fun MiClonerRoot(
                 if (!needInstallPermission()) scope.launch {
                     val ok = graph.coordinator.rekey(r)
                     if (ok) stack.add(Route.Progress) else Toast.makeText(context, R.string.key_rekey_failed, Toast.LENGTH_LONG).show()
-                }
-            },
-            restoreDeleted = { r ->
-                if (!needInstallPermission()) {
-                    val p = graph.coordinator.paramsFor(r)
-                    if (p == null) Toast.makeText(context, R.string.clone_original_missing, Toast.LENGTH_SHORT).show()
-                    else {
-                        scope.launch { graph.clones.update(r.clonePackage) { it.copy(deletedAt = null) } }
-                        com.milad.micloner.core.ActivityLog.add(context, "restored", r.clonePackage, r.label)
-                        graph.coordinator.start(p.copy(isUpdate = true)); stack.add(Route.Progress)
-                    }
                 }
             },
             rollback = { r ->

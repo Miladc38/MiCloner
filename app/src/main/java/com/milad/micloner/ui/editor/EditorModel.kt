@@ -61,13 +61,10 @@ object EditorLoader {
     }
 
     private fun fromFile(context: Context, src: EditorSource.ApkFile): SourceInfo {
-        val pm = context.packageManager
-        @Suppress("DEPRECATION")
-        val pi = if (Build.VERSION.SDK_INT >= 33)
-            pm.getPackageArchiveInfo(src.file.path, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
-        else pm.getPackageArchiveInfo(src.file.path, PackageManager.GET_PERMISSIONS)
-        val ai = pi?.applicationInfo?.apply { sourceDir = src.file.path; publicSourceDir = src.file.path }
-        val label = ai?.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() && it != src.info.packageName }
+        // v2.0.0 #5: base + splits together (a bundle's icon often lives only in its density split), XAPK icon.png fallback
+        val loaded = com.milad.micloner.core.ArchiveIcons.load(context, listOf(src.file) + src.splits, src.bundle, PackageManager.GET_PERMISSIONS)
+        val pi = loaded.info
+        val label = loaded.label?.takeIf { it.isNotBlank() && it != src.info.packageName }
             ?: src.info.label ?: src.info.packageName
         return SourceInfo(
             packageName = src.info.packageName,
@@ -75,7 +72,7 @@ object EditorLoader {
             apks = listOf(src.file) + src.splits,
             versionCode = src.info.versionCode.toLong(),
             versionName = src.info.versionName,
-            icon = ai?.let { runCatching { it.loadIcon(pm) }.getOrNull() },
+            icon = loaded.icon,
             permissions = (pi?.requestedPermissions?.toList() ?: src.info.usesPermissions).distinct(),
             fromFile = true,
             record = null,

@@ -79,6 +79,14 @@ object ActivityLog {
         }
     }
 
+    /** v2.0.0: drops every line of the given (permanently deleted) clones. */
+    @Synchronized fun forget(c: Context, pkgs: Set<String>) {
+        val f = file(c)
+        if (!f.isFile) return
+        val keep = f.readLines().filter { l -> l.isNotBlank() && runCatching { JSONObject(l).optString("p") !in pkgs }.getOrDefault(true) }
+        f.writeText(if (keep.isEmpty()) "" else keep.joinToString("\n", postfix = "\n"))
+    }
+
     fun read(c: Context): List<Entry> = runCatching {
         file(c).readLines().mapNotNull { l -> runCatching { JSONObject(l).let { Entry(it.optLong("t"), it.optString("k"), it.optString("p"), it.optString("l")) } }.getOrNull() }.reversed()
     }.getOrDefault(emptyList())

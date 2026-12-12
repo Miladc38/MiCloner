@@ -121,6 +121,9 @@ fun themeName(s: ThemeKit.Spec): String = when (s.id) {
     "khazar" -> stringResource(R.string.th_khazar)
     "shokufeh" -> stringResource(R.string.th_shokufeh)
     "morakkab" -> stringResource(R.string.th_morakkab)
+    "shab" -> stringResource(R.string.th_shab)
+    "nilufar" -> stringResource(R.string.th_nilufar)
+    "mes" -> stringResource(R.string.th_mes)
     else -> s.name.ifBlank { stringResource(R.string.th_untitled) }
 }
 
@@ -136,6 +139,9 @@ private fun themeMood(s: ThemeKit.Spec): String = when (s.id) {
     "khazar" -> stringResource(R.string.thm_khazar)
     "shokufeh" -> stringResource(R.string.thm_shokufeh)
     "morakkab" -> stringResource(R.string.thm_morakkab)
+    "shab" -> stringResource(R.string.thm_shab)
+    "nilufar" -> stringResource(R.string.thm_nilufar)
+    "mes" -> stringResource(R.string.thm_mes)
     else -> stringResource(R.string.th_mine)
 }
 

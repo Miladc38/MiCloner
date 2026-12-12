@@ -566,7 +566,7 @@ private fun CloneActionsLayer(
             },
             rollback = { ui.rollback(r) },
             keyMissing = { keyMissingFor = r },
-            uninstall = { ui.delete(listOf(r)) },
+            uninstall = { st.deleteManyFor = listOf(r) }, // v2.0.0: permanent → always confirm first
             remove = { removeFor = r },
             folder = { st.moveFolderFor = cell },
             removeFromFolder = if (folderLabel(cell) != null) ({ removeFromFolder(cell) }) else null,
@@ -1163,7 +1163,7 @@ internal fun ClonedLauncherGrid(
     val fs by remember { FolderStore.get(context) }.state.collectAsState()
     val entries = remember(cells, fs) { cells?.let { buildEntries(it, fs) } }
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(84.dp),
+        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(com.milad.micloner.ui.theme.LocalMiLayout.current.gridCell),
         state = state,
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.milad.micloner.ui.components.navClearance()),
@@ -1178,9 +1178,7 @@ internal fun ClonedLauncherGrid(
                 }
             }
             entries.isEmpty() -> item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                Text(stringResource(emptyText), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 64.dp, horizontal = 24.dp),
-                    color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                com.milad.micloner.ui.components.EmptyHint(R.drawable.ms_content_copy, stringResource(emptyText))
             }
             else -> launcherTiles(entries, "apps_", st, selection, onToggle)
         }

@@ -68,12 +68,8 @@ class Recovery(private val graph: AppGraph) {
     fun onAppStart() {
         graph.scope.launch(Dispatchers.IO) {
             delay(900)
-            // S14: purge "Recently deleted" after 30 days
-            runCatching {
-                val cutoff = System.currentTimeMillis() - 30L * 86_400_000L
-                val old = graph.clones.snapshot().filter { (it.deletedAt ?: Long.MAX_VALUE) < cutoff && !graph.apps.isInstalled(it.clonePackage) }
-                old.forEach { graph.clones.remove(it.clonePackage) }
-            }
+            // v2.0.0 #1: deletion is permanent — whatever the old 30-day "Recently deleted" still held is wiped now
+            runCatching { com.milad.micloner.core.ClonePurge.purgeRecentlyDeleted(graph) }
             val fresh = runCatching { graph.clones.snapshot().isEmpty() }.getOrDefault(false)
             val r = discover("start")
             if (fresh && r.created > 0) _offer.value = Offer(r.created, r.keysMissing + r.oldKeys)

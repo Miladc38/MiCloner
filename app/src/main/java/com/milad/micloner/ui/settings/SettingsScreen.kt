@@ -127,7 +127,7 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
         Modifier.fillMaxSize().background(Brush.verticalGradient(0f to glow, 0.35f to c.background))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(bottom = com.milad.micloner.ui.components.navClearance()),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(com.milad.micloner.ui.theme.LocalMiLayout.current.sp(14.dp)),
     ) {
         if (pg == null) {
             Text(
@@ -163,6 +163,8 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
                     }
                     // v1.5.0 #69 themes, #70 text size, #67 launcher icon, #68 start page
                     ThemeStudioCard(settings.dynamicColor && Build.VERSION.SDK_INT >= 31) { scope.launch { graph.settings.setDynamic(false) } }
+                    // v2.0.0: environment (layout style) — apps grid / list, spacing, corners, cards
+                    LayoutStyleCard()
                     TextSizeCard()
                     LauncherIconCard()
                     StartPageCard()

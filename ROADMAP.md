@@ -93,3 +93,10 @@ APK: `dist/MiCloner-v1.2.1.apk` (same release key → installs over 1.2.0). Anal
 - [ ] Privacy preset (remove AD_ID, READ_PHONE_STATE, …).
 - [ ] Device profile picker (`research/data/devices.json`) + deterministic unique generator (`research/data/identity_generator_reference.py`), stored as `assets/micloner/identity.json` in the clone + mirrored; stub applies Build.* (Java readers, Android 9–16 / target<37); per-field honest status chips; ID-probe debug screen.
 - Later: v1.4 LSPosed companion module (full identity, root); Shizuku clone-profile route. Not planned: virtual container.
+
+## v2.0.0 (2026-12-13) — versionCode 38
+- [x] Permanent clone delete (`core/ClonePurge.kt`): no "Recently deleted"; record + icon + rollback + safety backups + leftovers + shortcuts + folder/pin/update-card/activity entries wiped; 1.x recently-deleted records purged at start; single delete confirmed.
+- [x] Backups: zstd + Argon2id defaults on fresh install.
+- [x] Apps screen: Share (APK/APKS, ACTION_SEND_MULTIPLE) and Delete (confirm, uninstall; clones → permanent delete); selection bars unified with the Clones tab.
+- [x] Apps list layout (Morphe-style cards) in every tab; Settings → Appearance → Layout & style (environments, spacing, corners, cards; `MiLayout` / `LocalMiLayout`), 3 new theme presets.
+- [x] Bundle icons (`core/ArchiveIcons.kt`): base + splits as splitSourceDirs, XAPK icon.png and ic_launcher fallbacks; editor + progress screens.

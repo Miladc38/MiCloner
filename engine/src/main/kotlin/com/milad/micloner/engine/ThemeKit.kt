@@ -44,6 +44,10 @@ object ThemeKit {
         Spec("khazar", "Khazar", 0xFF0B5D8C.toInt(), 0xFF3BB2A0.toInt(), 0xFF9AE6E0.toInt(), Style.TONAL, 0.9f, 0.7f, true, 0.6f),
         Spec("shokufeh", "Shokufeh", 0xFFD9668A.toInt(), 0xFF6A994E.toInt(), 0xFFFFB4C6.toInt(), Style.TONAL, 1.4f, 0.65f, true, 0.6f),
         Spec("morakkab", "Morakkab", 0xFF2B2B2B.toInt(), null, 0xFFE0E0E0.toInt(), Style.MONO, 0.7f, 0.25f, false, 0f),
+        // v2.0.0: three more accents
+        Spec("shab", "Shab", 0xFF3949AB.toInt(), 0xFF7986CB.toInt(), 0xFFB3E5FC.toInt(), Style.TONAL, 1f, 0.8f, true, 0.7f),
+        Spec("nilufar", "Nilufar", 0xFF7E57C2.toInt(), 0xFFEC407A.toInt(), 0xFFF8BBD0.toInt(), Style.VIBRANT, 1.2f, 0.7f, true, 0.6f),
+        Spec("mes", "Mes", 0xFFB0603A.toInt(), 0xFF00897B.toInt(), 0xFFFFB74D.toInt(), Style.FIDELITY, 1f, 0.6f, false, 0.55f),
     )
 
     fun preset(id: String): Spec? = PRESETS.firstOrNull { it.id == id }

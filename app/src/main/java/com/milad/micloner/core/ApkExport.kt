@@ -13,10 +13,36 @@ import java.util.zip.ZipOutputStream
  * base.apk + split_*.apk, opens in SAI and in Mi Cloner). The clone's data is NOT inside (that's .mcdata).
  */
 object ApkExport {
-    fun export(context: Context, clonePackage: String, label: String): File {
+    fun export(context: Context, clonePackage: String, label: String): File =
+        exportInto(context, File(context.cacheDir, "export").apply { mkdirs(); listFiles()?.forEach { it.delete() } }, clonePackage, label)
+
+    /**
+     * v2.0.0 #3: any installed app (original or clone) as .apk, or .apks when it has splits, for the Apps screen's
+     * Share. Each app gets its own file in a fresh share folder; apps that cannot be read are skipped.
+     */
+    fun exportMany(context: Context, apps: List<Pair<String, String>>): List<File> {
+        val dir = File(context.cacheDir, "export/share").apply { deleteRecursively(); mkdirs() }
+        return apps.mapIndexedNotNull { i, (pkg, label) ->
+            runCatching { exportInto(context, File(dir, i.toString()).apply { mkdirs() }, pkg, label) }
+                .onFailure { DiagnosticsLog.event(context, "export", "$pkg not shared: ${it.message}") }.getOrNull()
+        }
+    }
+
+    /** Shares [files]: ACTION_SEND for one, ACTION_SEND_MULTIPLE for several (read access granted to the target). */
+    fun shareManyIntent(context: Context, files: List<File>): Intent {
+        if (files.size == 1) return shareIntent(context, files.first())
+        val uris = ArrayList(files.map { FileProvider.getUriForFile(context, context.packageName + ".files", it) })
+        return Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = if (files.all { it.name.endsWith(".apk") }) "application/vnd.android.package-archive" else "application/octet-stream"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            clipData = android.content.ClipData.newRawUri(null, uris.first()).also { cd -> uris.drop(1).forEach { cd.addItem(android.content.ClipData.Item(it)) } }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    private fun exportInto(context: Context, dir: File, clonePackage: String, label: String): File {
         val ai = context.packageManager.getApplicationInfo(clonePackage, 0)
         val pi = context.packageManager.getPackageInfo(clonePackage, 0)
-        val dir = File(context.cacheDir, "export").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val safe = (label.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { clonePackage }) + (pi.versionName?.let { " $it" } ?: "")
         val splits = ai.splitPublicSourceDirs?.toList().orEmpty()
         if (splits.isEmpty()) return File(dir, "$safe.apk").also { File(ai.publicSourceDir).copyTo(it, overwrite = true) }

@@ -841,13 +841,6 @@
     <string name="rollback_failed">Rollback failed: %1$s</string>
     <string name="rollback_keep">Keep the previous version</string>
     <string name="rollback_keep_desc">Before each update, keep the old APK so you can roll back (data kept).</string>
-    <string name="deleted_entry">Recently deleted (%1$d)</string>
-    <string name="deleted_title">Recently deleted</string>
-    <string name="deleted_body">Clones you uninstalled stay here for 30 days. Restore rebuilds them with the same package and key.</string>
-    <string name="deleted_empty">Nothing here.</string>
-    <string name="deleted_days_left">%1$d days left</string>
-    <string name="deleted_restore">Restore</string>
-    <string name="deleted_forever">Delete</string>
     <string name="activity_title">Activity</string>
     <string name="activity_empty">No activity yet.</string>
     <string name="act_created">Created</string>
@@ -1774,7 +1767,7 @@
     <string name="cl_sel_move">Move to folder</string>
     <string name="cl_sel_group">Add to group</string>
     <string name="cl_sel_unfolder">Remove from folder</string>
-    <string name="cl_sel_delete_body">Each clone is uninstalled from the phone and kept for 30 days in Recently deleted, so it can be rebuilt.</string>
+    <string name="cl_sel_delete_body">Each clone and all of its data is removed from the phone for good. Nothing of it is kept in Mi Cloner, and it cannot be restored.</string>
     <string name="gr_edit_short">Edit</string>
     <string name="pkg_original_label">Original:</string>
     <string name="clone_number_chip">Clone #%1$s</string>
@@ -1842,4 +1835,54 @@
     <string name="wn_178_2">It works from the app’s own texts in every language it ships, and only where those texts are used; everything else on screen is left as it is.</string>
     <string name="wn_178_3">Clones built before: Edit → keep “Remove ads” on → Save to rebuild (data is kept).</string>
     <string name="wn_177_4">After a build you see what was done, and the diagnostics report lists the ad networks and the places that were changed.</string>
+    <!-- v2.0.0: permanent delete, Apps share/delete, list layout, layout & style, bundle icons -->
+    <string name="action_share">Share</string>
+    <string name="badge_clone">Clone</string>
+    <string name="apps_share_preparing">Preparing the install files…</string>
+    <string name="apps_share_failed">The install files of these apps could not be read.</string>
+    <string name="apps_share_title">Share app</string>
+    <string name="apps_delete_body">The selected apps and their data are removed from the phone. Android asks to confirm each one (unless Shizuku or root is on).</string>
+    <string name="ls_title">Layout &amp; style</string>
+    <string name="ls_desc">Pick an overall feel, or tune each part on its own. Every change shows across the whole app right away.</string>
+    <string name="ls_env_expressive">Expressive</string>
+    <string name="ls_env_airy">Airy</string>
+    <string name="ls_env_cards">Cards</string>
+    <string name="ls_env_compact">Compact</string>
+    <string name="ls_apps">Apps layout</string>
+    <string name="ls_apps_grid">Grid</string>
+    <string name="ls_apps_list">List</string>
+    <string name="ls_density">Spacing</string>
+    <string name="ls_density_compact">Compact</string>
+    <string name="ls_density_comfortable">Balanced</string>
+    <string name="ls_density_roomy">Roomy</string>
+    <string name="ls_corners">Corners</string>
+    <string name="ls_corners_round">Round</string>
+    <string name="ls_corners_soft">Soft</string>
+    <string name="ls_corners_sharp">Sharp</string>
+    <string name="ls_cards">Cards</string>
+    <string name="ls_cards_tonal">Filled</string>
+    <string name="ls_cards_outlined">Outlined</string>
+    <string name="ls_cards_elevated">Raised</string>
+    <string name="ls_preview">Live preview</string>
+    <string name="th_shab">Shab</string>
+    <string name="thm_shab">Midnight blue</string>
+    <string name="th_nilufar">Nilufar</string>
+    <string name="thm_nilufar">Bright lilac</string>
+    <string name="th_mes">Mes</string>
+    <string name="thm_mes">Warm copper &amp; teal</string>
+    <string name="wn_200_1">Deleting a clone is now permanent: the clone and everything Mi Cloner kept for it (backups, icon, shortcuts, folder, note, history …) is wiped. “Recently deleted” is gone, and what it still held was cleared.</string>
+    <string name="wn_200_2">Backups: “Smaller, faster backups (zstd)” and “Stronger password protection (Argon2id)” are on by default on a fresh install (your earlier choice is kept).</string>
+    <string name="wn_200_3">Apps screen: next to Clone and Pin there is now Share (an APK, or APKS for split apps) and Delete (asks first). The selection bar matches the Clones tab.</string>
+    <string name="wn_200_4">Morphe-style list for the Apps screen — name, package, version and size on rounded cards. Turn it on in Settings → Appearance → Layout &amp; style; it works in every tab and with multi-select.</string>
+    <string name="wn_200_5">Split bundles (.apks / .apkm / .xapk) picked from the file manager now show the app’s real icon and name in the editor and on the “Building the twin…” screen.</string>
+    <string name="wn_200_6">New Layout &amp; style: four ready-made looks (Expressive, Airy, Cards, Compact) plus spacing, corners and cards on their own with a live preview — and three new colour themes (Shab, Nilufar, Mes) next to Material You and AMOLED black.</string>
+    <string name="wn_200_7">More polish: Settings categories as one connected Material 3 Expressive list, friendlier empty states, and a confirmation before deleting a single clone.</string>
+    <plurals name="apps_delete_title">
+        <item quantity="one">Delete %1$s app?</item>
+        <item quantity="other">Delete %1$s apps?</item>
+    </plurals>
+    <plurals name="apps_removed_count">
+        <item quantity="one">%d app removed</item>
+        <item quantity="other">%d apps removed</item>
+    </plurals>
 </resources>

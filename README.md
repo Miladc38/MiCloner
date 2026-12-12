@@ -1,7 +1,7 @@
 # Mi Cloner
 
 **Clone Android apps and customize everything — name, icon, version, device profile, data export/import.**
-Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **1.7.8**.
+Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.0.0**.
 
 Mi Cloner takes an installed app (or an APK / app bundle file), repackages it under a **new package name** and re-signs it on the phone itself, so a second copy installs next to the original with its own name, icon and data.
 
@@ -66,9 +66,17 @@ Mi Cloner takes an installed app (or an APK / app bundle file), repackages it un
 
 ### Interface
 - Material 3 Expressive, lapis / turquoise / saffron palette, Vazirmatn font.
-- Light / dark / AMOLED themes and dynamic color.
+- Light / dark / AMOLED themes, dynamic color, 13 colour themes and your own; layout styles (spacing, corners, cards, grid or list).
 - Fully right-to-left aware; Persian and English (follows the phone, selectable in the app).
 - Short, interruptible launch animation; launcher shortcuts; "What's new" sheet.
+
+### New in 2.0.0
+- **Permanent delete:** deleting a clone wipes it and everything Mi Cloner kept for it (record, note, tags, icon, rollback copy, safety backups, build scratch, exported APKs, shortcuts, folder, pin, history lines). "Recently deleted" is gone; whatever it still held is purged on the first start of 2.0.0. Single deletes are confirmed too.
+- **Backups:** zstd compression and Argon2id password protection are on by default on a fresh install (a saved choice is kept).
+- **Apps screen:** the selection bar (same look as the Clones tab) adds **Share** (APK, or APKS for split apps, through the share sheet) and **Delete** (uninstall after a confirmation; clones use the permanent delete).
+- **List layout** for the Apps screen after Morphe Manager's picker — rounded cards with icon, name, package, version and size — in every tab, with selection.
+- **Bundle icons:** a picked .apks / .apkm / .xapk now shows the app's real icon and label (base + splits loaded together, XAPK icon.png / ic_launcher fallback) in the editor and on the building screens.
+- **Layout & style** (Settings → Appearance): four ready-made environments (Expressive, Airy, Cards, Compact) and separate spacing, corner and card settings, applied app-wide with a live preview; three new colour themes (Shab, Nilufar, Mes) next to Material You and AMOLED black. Settings categories are one connected Material 3 Expressive list; friendlier empty states.
 
 ### New in 1.7.8
 - **Remove ads also hides the app's own "wait for the ad" box:** texts like "Please do not leave the screen while … watching the ad" are found in every language the app ships, and only the code that puts them on screen is redirected, so the box is hidden and such wait dialogs are not shown (for example MaxRay VPN's connecting box). Rebuild existing clones with Remove ads on.

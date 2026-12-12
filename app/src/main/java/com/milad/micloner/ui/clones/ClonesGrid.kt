@@ -435,7 +435,7 @@ internal fun FolderPage(
         { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
     val tint = Color(folderColorOf(folder))
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(84.dp),
+        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(com.milad.micloner.ui.theme.LocalMiLayout.current.gridCell),
         modifier = modifier.fillMaxSize().background(c.background)
             .background(Brush.verticalGradient(0f to tint.copy(alpha = if (c.background.luminance() < 0.5f) 0.20f else 0.16f), 0.38f to c.background)),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = com.milad.micloner.ui.components.navClearance()),

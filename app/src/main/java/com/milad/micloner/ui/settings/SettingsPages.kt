@@ -91,27 +91,35 @@ val SETTINGS_CATEGORIES = listOf(
 @Composable
 fun SettingsCategories(settings: AppSettings, onOpen: (String) -> Unit) {
     val update by SelfUpdater.state.collectAsState()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SETTINGS_CATEGORIES.forEach { cat ->
+    // v2.0.0: M3 Expressive segmented list — one connected group, large outer corners, tight inner ones
+    val l = com.milad.micloner.ui.theme.LocalMiLayout.current
+    val outer = l.r(28.dp); val inner = l.r(8.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        SETTINGS_CATEGORIES.forEachIndexed { i, cat ->
             val badge = cat.key == "updates" && update is SelfUpdater.State.Available
-            CategoryRow(cat, badge) { onOpen(cat.key) }
+            val top = if (i == 0) outer else inner
+            val bottom = if (i == SETTINGS_CATEGORIES.lastIndex) outer else inner
+            CategoryRow(cat, badge, RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)) { onOpen(cat.key) }
         }
     }
 }
 
 @Composable
-private fun CategoryRow(cat: SettingsCategory, badge: Boolean, onClick: () -> Unit) {
+private fun CategoryRow(cat: SettingsCategory, badge: Boolean, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    val l = com.milad.micloner.ui.theme.LocalMiLayout.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(dampingRatio = 0.55f, stiffness = 900f), label = "press")
     Row(
-        Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(26.dp))
-            .background(c.surfaceContainerLow).clickable(interaction, null, onClick = onClick)
-            .heightIn(min = 76.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape)
+            .background(if (l.outlined) c.surfaceContainerLowest else c.surfaceContainerLow)
+            .then(if (l.outlined) Modifier.border(1.dp, c.outlineVariant.copy(alpha = 0.7f), shape) else Modifier)
+            .clickable(interaction, androidx.compose.material3.ripple(), onClick = onClick)
+            .heightIn(min = l.sp(76.dp)).padding(horizontal = 14.dp, vertical = l.sp(12.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(cat.tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(l.r(18.dp))).background(cat.tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
             Icon(painterResource(cat.icon), null, tint = cat.tint, modifier = Modifier.size(30.dp))
         }
         Spacer(Modifier.width(16.dp))

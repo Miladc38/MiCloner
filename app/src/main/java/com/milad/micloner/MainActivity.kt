@@ -130,7 +130,14 @@ class MainActivity : AppCompatActivity() {
             val themeId by graph.v150.theme.collectAsStateWithLifecycle()
             val myThemes by graph.v150.myThemes.collectAsStateWithLifecycle()
             val textScale by graph.v150.textScale.collectAsStateWithLifecycle()
-            MiClonerTheme(settings, themeId, myThemes, textScale) {
+            val appsLayout by graph.v150.appsLayout.collectAsStateWithLifecycle()
+            val density by graph.v150.density.collectAsStateWithLifecycle()
+            val corners by graph.v150.corners.collectAsStateWithLifecycle()
+            val cards by graph.v150.cards.collectAsStateWithLifecycle()
+            val layout = androidx.compose.runtime.remember(appsLayout, density, corners, cards) {
+                com.milad.micloner.ui.theme.MiLayout(density, corners, cards, appsLayout == "list")
+            }
+            MiClonerTheme(settings, themeId, myThemes, textScale, layout) {
                 val dark = LocalMiExtras.current.isDark
                 LaunchedEffect(dark) {
                     enableEdgeToEdge(

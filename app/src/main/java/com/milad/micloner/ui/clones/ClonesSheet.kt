@@ -70,7 +70,12 @@ fun ClonesSheet(sourcePackage: String, focus: String?, onDismiss: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = mine.size > 3)
     fun act(f: () -> Unit) { f(); onDismiss() }
+    // v2.0.0 #1: deleting is permanent, so a single clone is confirmed here too
+    var confirmDelete by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<CloneRecord?>(null) }
 
+    confirmDelete?.let { r ->
+        DeleteClonesDialog(listOf(r), onDismiss = { confirmDelete = null }) { confirmDelete = null; act { ui.delete(listOf(r)) } }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = c.surfaceContainerLow) {
         Column(Modifier.navigationBarsPadding()) {
             Row(Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -104,7 +109,7 @@ fun ClonesSheet(sourcePackage: String, focus: String?, onDismiss: () -> Unit) {
                         onOpen = { act { ui.open(r) } },
                         onEdit = { act { ui.edit(r) } },
                         onUpdate = { act { ui.update(listOf(r)) } },
-                        onDelete = { act { ui.delete(listOf(r)) } },
+                        onDelete = { confirmDelete = r },
                         onData = { act { ui.openData(r) } },
                         modifier = Modifier.animateItem(placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f)),
                     )

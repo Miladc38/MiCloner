@@ -146,6 +146,42 @@ data class MiExtras(
     val themeId: String = "ayineh",
 )
 
+/**
+ * v2.0.0 layout style ("environment"), chosen in Settings → Appearance and applied app-wide:
+ * spacing ([space] multiplies paddings and gaps), corner roundness ([cornerScale] multiplies every shape),
+ * card treatment and the Apps screen layout (icon grid or Morphe-style list).
+ */
+@Immutable
+data class MiLayout(
+    val density: String = "comfortable",
+    val corners: String = "round",
+    val cards: String = "tonal",
+    val appsList: Boolean = false,
+) {
+    val space: Float get() = when (density) { "compact" -> 0.78f; "roomy" -> 1.22f; else -> 1f }
+    val cornerScale: Float get() = when (corners) { "soft" -> 0.62f; "sharp" -> 0.32f; else -> 1f }
+    val outlined: Boolean get() = cards == "outlined"
+    val elevated: Boolean get() = cards == "elevated"
+    /** [base] scaled by the spacing setting. */
+    fun sp(base: androidx.compose.ui.unit.Dp) = base * space
+    /** Minimum cell width of the icon grids (Apps, Clones, folders). */
+    val gridCell: androidx.compose.ui.unit.Dp get() = when (density) { "compact" -> 74.dp; "roomy" -> 96.dp; else -> 84.dp }
+    /** A corner radius [base] scaled by the corner setting. */
+    fun r(base: androidx.compose.ui.unit.Dp) = base * cornerScale
+
+    companion object {
+        /** Ready-made environments: id → (density, corners, cards, apps list). */
+        val ENVIRONMENTS: List<Pair<String, MiLayout>> = listOf(
+            "expressive" to MiLayout("comfortable", "round", "tonal", false),
+            "airy" to MiLayout("roomy", "round", "elevated", false),
+            "cards" to MiLayout("comfortable", "round", "outlined", true),
+            "compact" to MiLayout("compact", "sharp", "outlined", true),
+        )
+    }
+}
+
+val LocalMiLayout = staticCompositionLocalOf { MiLayout() }
+
 val LocalMiExtras = staticCompositionLocalOf { MiExtras(Brand.Saffron, false, Brand.Lapis.copy(alpha = 0.12f)) }
 
 /** v1.5.0 #69: a ThemeKit role table → Compose ColorScheme. */
@@ -211,6 +247,7 @@ fun MiClonerTheme(
     themeId: String = "ayineh",
     myThemesJson: String = "[]",
     textScale: Float = 1f,
+    layout: MiLayout = MiLayout(),
     content: @Composable () -> Unit,
 ) {
     val dark = when (settings.theme) {
@@ -237,11 +274,11 @@ fun MiClonerTheme(
     )
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scaled = androidx.compose.ui.unit.Density(density.density, density.fontScale * textScale.coerceIn(0.85f, 1.4f))
-    androidx.compose.runtime.CompositionLocalProvider(LocalMiExtras provides extras, androidx.compose.ui.platform.LocalDensity provides scaled) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalMiExtras provides extras, LocalMiLayout provides layout, androidx.compose.ui.platform.LocalDensity provides scaled) {
         MaterialExpressiveTheme(
             colorScheme = animated(scheme),
             motionScheme = MotionScheme.expressive(),
-            shapes = shapesFor(if (custom) spec.corners else 1f),
+            shapes = shapesFor((if (custom) spec.corners else 1f) * layout.cornerScale),
             typography = MiTypography,
             content = content,
         )

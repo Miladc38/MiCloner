@@ -158,7 +158,7 @@ fun CloneProgressScreen(onClose: () -> Unit) {
                 Modifier.offset(x = (-spread).dp).graphicsLayer {
                     scaleX = grow.value; scaleY = grow.value; alpha = 1f - 0.25f * split.value
                 }
-            ) { AppIcon(p.sourcePackage, 96.dp) }
+            ) { com.milad.micloner.ui.components.SourceIcon(p.sourcePackage, p.fromFile, p.sourceApks, 96.dp) }
             // twin (emerges from behind, moves toward the end side, mask morphs circle -> cookie)
             Box(
                 Modifier.offset(x = spread.dp).graphicsLayer {
@@ -182,7 +182,7 @@ fun CloneProgressScreen(onClose: () -> Unit) {
                 ) {
                     val icon = p.icon
                     if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(84.dp))
-                    else AppIcon(p.sourcePackage, 84.dp)
+                    else com.milad.micloner.ui.components.SourceIcon(p.sourcePackage, p.fromFile, p.sourceApks, 84.dp)
                 }
                 val checkScale by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.4f, stiffness = 600f), label = "check")
                 if (checkScale > 0.01f) {

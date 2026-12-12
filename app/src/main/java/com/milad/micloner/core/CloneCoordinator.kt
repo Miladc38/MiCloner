@@ -473,9 +473,7 @@ class CloneCoordinator(private val graph: AppGraph) {
     private fun sourceIconDrawable(p: CloneParams): android.graphics.drawable.Drawable? = runCatching {
         val pm = graph.context.packageManager
         if (!p.fromFile) pm.getApplicationIcon(p.sourcePackage)
-        else p.sourceApks.firstOrNull()?.let { f ->
-            pm.getPackageArchiveInfo(f.path, 0)?.applicationInfo?.let { ai -> ai.sourceDir = f.path; ai.publicSourceDir = f.path; ai.loadIcon(pm) }
-        }
+        else ArchiveIcons.load(graph.context, p.sourceApks).icon // v2.0.0 #5: splits too (bundles)
     }.getOrNull()
 
     private fun resolveIcon(p: CloneParams): Bitmap? {

@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.platform.LocalDensity
@@ -107,12 +108,17 @@ fun SectionCard(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // v2.0.0: follows the layout style — tonal (filled), outlined (Morphe-style hairline) or elevated; spacing scales
+    val l = com.milad.micloner.ui.theme.LocalMiLayout.current
+    val c = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = when { l.outlined -> c.surfaceContainerLowest.copy(alpha = 0.6f).compositeOver(c.surface); l.elevated -> c.surfaceContainerLow; else -> c.surfaceContainerLow },
+        border = if (l.outlined) androidx.compose.foundation.BorderStroke(1.dp, c.outlineVariant.copy(alpha = 0.7f)) else null,
+        shadowElevation = if (l.elevated) 3.dp else 0.dp,
     ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+        Column(Modifier.padding(horizontal = l.sp(20.dp), vertical = l.sp(18.dp))) {
             if (title != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (icon != null) {
@@ -122,7 +128,7 @@ fun SectionCard(
                     Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                     trailing?.invoke()
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(l.sp(12.dp)))
             }
             content()
         }
@@ -141,12 +147,12 @@ fun SwitchRow(
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
             .clickable(enabled = enabled) { onChange(!checked) }
-            .padding(vertical = 10.dp),
+            .padding(vertical = com.milad.micloner.ui.theme.LocalMiLayout.current.sp(10.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
             Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
+                Modifier.size(40.dp).clip(RoundedCornerShape(com.milad.micloner.ui.theme.LocalMiLayout.current.r(14.dp))).background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp)) }
             Spacer(Modifier.width(14.dp))
@@ -197,3 +203,43 @@ fun RowCentered(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
 @Composable
 fun navClearance(): Dp =
     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 72.dp + 14.dp + 28.dp
+
+/**
+ * v2.0.0 #5: icon of the app a clone is built from. An installed app draws as [AppIcon]; an app picked as a FILE
+ * (.apk / .apks / .apkm / .xapk, not installed) is read from its APKs — base and splits together — so bundles show their
+ * real icon on the building screens instead of an empty tile.
+ */
+@Composable
+fun SourceIcon(packageName: String, fromFile: Boolean, apks: List<java.io.File>, size: Dp, modifier: Modifier = Modifier) {
+    if (!fromFile) { AppIcon(packageName, size, modifier); return }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, apks, px) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                com.milad.micloner.core.ArchiveIcons.load(context, apks).icon
+                    ?.let { com.milad.micloner.core.IconRenderer.drawableToBitmap(it, px) }?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    val b = bitmap
+    if (b != null) Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Image(b, contentDescription = null, modifier = Modifier.size(size), filterQuality = FilterQuality.Medium)
+    } else AppIcon(packageName, size, modifier)
+}
+
+/**
+ * v2.0.0: one friendly empty state for lists and grids — an icon in a soft tinted circle over a short line of text,
+ * instead of bare grey text.
+ */
+@Composable
+fun EmptyHint(icon: Int, text: String, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().padding(vertical = 56.dp, horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(88.dp).clip(CircleShape).background(c.secondaryContainer.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, tint = c.onSecondaryContainer, modifier = Modifier.size(40.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}

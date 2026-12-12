@@ -180,39 +180,6 @@ private fun Step(n: Int, title: String, desc: String, action: @Composable () -> 
     }
 }
 
-/** S14 Recently deleted (30 days): restore = rebuild with the same package + key, or delete for good. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun RecentlyDeletedSheet(records: List<CloneRecord>, onDismiss: () -> Unit) {
-    val graph = LocalGraph.current
-    val ui = LocalCloneUi.current
-    val scope = rememberCoroutineScope()
-    val c = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surfaceContainerLow) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Text(stringResource(R.string.deleted_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 8.dp).semantics { heading() })
-            Text(stringResource(R.string.deleted_body), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-            Spacer(Modifier.height(8.dp))
-            if (records.isEmpty()) Text(stringResource(R.string.deleted_empty), modifier = Modifier.padding(8.dp), color = c.onSurfaceVariant)
-            records.forEach { r ->
-                Surface(color = c.surfaceContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AppIcon(r.sourcePackage, 36.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(r.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val days = ((r.deletedAt ?: 0) + 30L * 86_400_000L - System.currentTimeMillis()).coerceAtLeast(0) / 86_400_000L
-                            Text(stringResource(R.string.deleted_days_left, days), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                        }
-                        TextButton(onClick = { ui.restoreDeleted(r) }, enabled = graph.apps.isInstalled(r.sourcePackage)) { Text(stringResource(R.string.deleted_restore)) }
-                        TextButton(onClick = { scope.launch { graph.clones.remove(r.clonePackage) } }) { Text(stringResource(R.string.deleted_forever), color = c.error) }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** S14 activity history (created / rebuilt / deleted / restored / rolled back / data). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
