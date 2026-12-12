@@ -112,6 +112,8 @@ class CloneEngine(private val key: SigningKey) {
         if (request.manifestOnly) report.deepRewrite = "manifest-only"
         if (request.loaderMode) report.deepRewrite = "loader"
         val signKey = request.signingKeyFor?.invoke(newPkg) ?: key
+        // v1.9.7 the clone's own signing certificate (DER), used to patch native self-signature checks to the clone's hash.
+        val signCertDer: ByteArray? = runCatching { signKey.certificate.encoded }.getOrNull()
         val outDir = File(workDir, newPkg).apply { deleteRecursively(); mkdirs() }
         val authorityRenames = HashMap<String, String>()
         // v1.6.0: permissions declared per APK, so references in one split to a permission another declares follow.
@@ -332,6 +334,31 @@ class CloneEngine(private val key: SigningKey) {
                 }
                 // native libraries: scan + report; optional same-length patch (aggressive mode).
                 nativeLibs(module, pkg, newPkg, request, plan, report)
+
+                // v1.9.7 "Bypass signature check" (native side): some apps verify their own signing cert in C/C++ at
+                // JNI_OnLoad (e.g. Nagram's jni/integrity verifySign) and refuse to load when re-signed. Overwrite the
+                // library's hard-coded expected-signature constant with the hash of the clone's OWN certificate, in place
+                // (same length), so the native check passes. Known constants only; no-op for apps that don't embed one.
+                if (request.bypassSignature && !request.manifestOnly && signCertDer != null) {
+                    val sos = module.zipEntryMap.listInputSources().map { it.alias }
+                        .filter { it.startsWith("lib/") && it.endsWith(".so") }
+                    for (so in sos) {
+                        val bytes = runCatching { readSource(module, so) }.getOrNull() ?: continue
+                        if (!NativeSignaturePatch.containsKnown(bytes)) continue
+                        val r = try { NativeSignaturePatch.patch(bytes, signCertDer) } catch (t: Throwable) {
+                            log += "WARN ${src.name}/$so: native signature patch failed, kept unchanged: ${t.javaClass.simpleName}: ${t.message}"; continue
+                        }
+                        if (r.bytes != null && r.count > 0) {
+                            val method = module.getInputSource(so)?.method ?: java.util.zip.ZipEntry.DEFLATED
+                            replaceSource(module, so, r.bytes, method)
+                            report.nativeSigPatched += r.count
+                            if (r.app != null && report.nativeSigApp == null) report.nativeSigApp = r.app
+                            log += "${src.name}/$so: native self-signature check patched to the clone's certificate (${r.app}, ${r.count} site(s))"
+                        }
+                    }
+                    if (report.nativeSigPatched > 0 && report.nativeSig == "off")
+                        report.nativeSig = "patched ${report.nativeSigPatched} native check(s)" + (report.nativeSigApp?.let { " ($it)" } ?: "")
+                }
 
                 // v1.7.7 code patches: each app dex rewritten with the plan; the runtime dex goes into the base.
                 if (cp != null && cpPlan != null) {
