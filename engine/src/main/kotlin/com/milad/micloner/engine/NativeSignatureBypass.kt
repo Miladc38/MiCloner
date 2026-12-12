@@ -22,7 +22,7 @@ import java.util.Base64
  * ORIGINAL signer certificate(s) ([OriginalSignature]) and knows the clone's OWN signing certificate. A native self-check
  * embeds the ORIGINAL certificate's fingerprint (or raw DER) somewhere in the `.so`. So we:
  *   1. compute the original cert's fingerprint in every common on-device encoding ([encodings]);
- *   2. scan each lib/*.so for those exact byte sequences;
+ *   2. scan each native .so library for those exact byte sequences;
  *   3. overwrite each hit with the SAME encoding of the CLONE's certificate, in place (identical length ⇒ every offset
  *      stays valid, no relink).
  * The native check then recomputes the clone's own fingerprint, compares it to the patched value, and passes. If an app
