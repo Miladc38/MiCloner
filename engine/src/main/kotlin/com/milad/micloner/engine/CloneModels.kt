@@ -175,9 +175,11 @@ data class CloneRequest(
     val bypassSignature: Boolean = false,
     /**
      * v1.9.0 "Remove PairIP license lock": strip Google Play licensing / stamp (PairIP license tier) components from
-     * the base manifest so the app stops redirecting to Google Play. Tier-aware: the engine classifies the app and
-     * skips it when it is the native VM tier (libpairipcore / com.pairip.application.Application), where removing the
-     * PairIP entries would crash the app. Works in the full, loader and manifest-only pipelines (manifest edit only).
+     * the base manifest so the app stops redirecting to Google Play. v1.9.5 best-effort VM tier: VM-tier apps
+     * (libpairipcore / pairip VM assets) are no longer skipped — the engine keeps the com.pairip.application.Application
+     * bootstrap in place (so the VM still restores the app's own code) and still strips the licensing entries + neuters
+     * the license code. Enough for a weak VM; a hard VM tier may still crash (needs root + Frida). Works in the full,
+     * loader and manifest-only pipelines (manifest edit only; the license-code neuter needs a dex-rewrite pipeline).
      */
     val removePairip: Boolean = false,
 )

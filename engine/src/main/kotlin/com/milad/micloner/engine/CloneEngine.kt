@@ -133,15 +133,26 @@ class CloneEngine(private val key: SigningKey) {
             }
         } else emptyMap()
 
-        // v1.9.0 "Remove PairIP license lock": classify the app and strip the Play licensing / stamp (PairIP license
-        // tier) from the base manifest. VM-tier apps (libpairipcore / com.pairip.application.Application) are detected
-        // and left untouched — removing their PairIP entries crashes them, which needs root + a Frida runtime dump.
+        // v1.9.0/v1.9.5 "Remove PairIP license lock": classify the app and strip the Play licensing / stamp (PairIP
+        // license tier) from the base manifest + neutralise the license code.
+        // v1.9.5 best-effort VM tier: VM-tier apps (libpairipcore / pairip VM assets) are no longer skipped outright.
+        // [removeTier1] keeps the `com.pairip.application.Application` bootstrap in place, so the VM still restores the
+        // app's own code at runtime; we only strip the licensing/stamp manifest entries and no-op com.pairip.licensecheck*.
+        // For a "weak" VM whose only real gate was the Play license this is enough to run (seen on real apps); for a hard
+        // VM tier the clone may still crash, and that genuinely needs root + a Frida runtime dump. Nothing here touches
+        // the app's own code, and apps that already produced a working clone are unaffected (they were never VM tier).
+        var pairipVmBestEffort = false
         val pairipTier1: Boolean = if (request.removePairip) {
             val s = runCatching { PairipRemoval.scan(ordered) }.getOrNull()
             when {
                 s == null -> { log += "WARN remove PairIP: could not scan the app; skipped"; report.pairip = "skipped: scan failed"; false }
                 !s.present -> { log += "remove PairIP: no PairIP / Play-licensing markers found"; report.pairip = "nothing to remove"; false }
-                s.vmTier -> { log += "WARN remove PairIP: VM tier (${s.reason}) — removing it would crash the app; skipped (needs root + Frida)"; report.pairip = "skipped: VM tier (${s.reason})"; false }
+                s.vmTier -> {
+                    pairipVmBestEffort = true
+                    log += "remove PairIP: VM tier (${s.reason}) — best-effort: keeping the PairIP app bootstrap, stripping Play licensing from the manifest and neutralising the license code. If the clone still crashes, this tier needs root + a Frida runtime dump."
+                    report.pairip = "VM tier (${s.reason}): best-effort attempted"
+                    true
+                }
                 else -> { log += "remove PairIP: license tier (${s.reason}) — stripping Play licensing from the manifest"; true }
             }
         } else false
@@ -392,7 +403,8 @@ class CloneEngine(private val key: SigningKey) {
                 // app's com.pairip.application.Application. On a re-signed / renamed clone the check fails and
                 // LicenseClient.handleError → startErrorDialogActivity tries to open the now-missing LicenseActivity →
                 // ActivityNotFoundException a few seconds after launch. So no-op every com.pairip.licensecheck* method
-                // (constructors kept) and the check never runs. License tier only — VM tier is never stripped.
+                // (constructors kept) and the check never runs. v1.9.5: also runs for a VM-tier best-effort pass (the
+                // app bootstrap is kept, so only the license code is neutralised).
                 if (pairipTier1) {
                     for (name in dexNames(module)) {
                         val bytes = readSource(module, name)
@@ -408,7 +420,9 @@ class CloneEngine(private val key: SigningKey) {
                             log += "${src.name}/$name: PairIP license check neutralised (${r.classes} class(es), ${r.methods} method(s))"
                         }
                     }
-                    if (report.pairipDexNeutered > 0) report.pairip = "removed (license tier); license code neutralised (${report.pairipDexNeutered} method(s))"
+                    if (report.pairipDexNeutered > 0) report.pairip =
+                        if (pairipVmBestEffort) "VM tier: best-effort — Play licensing stripped, license code neutralised (${report.pairipDexNeutered} method(s)); may still crash"
+                        else "removed (license tier); license code neutralised (${report.pairipDexNeutered} method(s))"
                 }
 
                 if (isBase && request.identityJson != null && request.dataStub == null) {
