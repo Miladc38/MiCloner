@@ -425,6 +425,29 @@ class CloneEngine(private val key: SigningKey) {
                         else "removed (license tier); license code neutralised (${report.pairipDexNeutered} method(s))"
                 }
 
+                // v1.9.6 "Bypass root detection": rewrite the app's client-side root detectors (RootBeer + the
+                // isRooted/isDeviceRooted/isJailBroken/checkRoot… name sweep) to return false. Pure dex edit, so it
+                // needs a dex-rewrite pipeline (skipped in manifest-only mode). Does not beat Play Integrity / native
+                // anti-tamper / server-side checks — the UI says so.
+                if (request.bypassRoot && !request.manifestOnly) {
+                    for (name in dexNames(module)) {
+                        val bytes = readSource(module, name)
+                        if (StubInjector.isStubDex(bytes) || DexPatcher.isRtDex(bytes)) continue
+                        if (!RootDetectionNeuter.contains(bytes)) continue
+                        val r = try { RootDetectionNeuter.neuter(bytes) } catch (t: Throwable) {
+                            log += "WARN ${src.name}/$name: root-detection neuter failed, kept unchanged: ${t.javaClass.simpleName}: ${t.message}"; continue
+                        }
+                        if (r.bytes != null) {
+                            val method = module.getInputSource(name)?.method ?: java.util.zip.ZipEntry.DEFLATED
+                            replaceSource(module, name, r.bytes, method)
+                            report.rootChecksNeutered += r.methods
+                            log += "${src.name}/$name: root detection neutralised (${r.classes} class(es), ${r.methods} method(s))"
+                        }
+                    }
+                    if (report.rootChecksNeutered > 0 && report.rootBypass == "off")
+                        report.rootBypass = "neutralised ${report.rootChecksNeutered} root-check method(s)"
+                }
+
                 if (isBase && request.identityJson != null && request.dataStub == null) {
                     log += "WARN device profile needs the Mi Cloner stub (Android 9+): not applied"
                 }

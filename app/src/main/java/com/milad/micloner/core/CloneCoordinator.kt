@@ -361,6 +361,7 @@ class CloneCoordinator(private val graph: AppGraph) {
             },
             bypassSignature = opts.bypassSignatureCheck,
             removePairip = opts.removePairipLicense,
+            bypassRoot = opts.bypassRootDetection,
             packageExists = { n -> isInstalledNow(n) },
             patchNativeLibs = p.patchNativeLibs,
             markerId = p.cloneId,

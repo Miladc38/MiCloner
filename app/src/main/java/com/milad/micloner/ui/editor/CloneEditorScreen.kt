@@ -781,7 +781,7 @@ private fun EditorBody(
             })
             // ---- v1.7.5 #8: Compatibility | Compatibility & sign-in side by side, under the app lock ----------------
             run {
-                val signinOn = listOf(opts.browserSignIn, opts.bypassSignatureCheck, opts.removePairipLicense, opts.singleProcess, opts.optionalDeps, opts.ignoreCrashes, opts.localActivities, opts.grantAllPerms, opts.mapsApiKey.isNotBlank()).count { it }
+                val signinOn = listOf(opts.browserSignIn, opts.bypassSignatureCheck, opts.removePairipLicense, opts.bypassRootDetection, opts.singleProcess, opts.optionalDeps, opts.ignoreCrashes, opts.localActivities, opts.grantAllPerms, opts.mapsApiKey.isNotBlank()).count { it }
                 val onCompat: (Boolean) -> Unit = { on ->
                     compatName = on
                     if (isNew) pkg = (if (on) compatPkg else null) ?: PackageNames.cloneName(src.packageName, index)
@@ -804,6 +804,9 @@ private fun EditorBody(
                     // v1.9.0 remove Google Play licensing / stamp (PairIP license tier) — pure manifest edit, no helper needed
                     SwitchRow(stringResource(R.string.pairip_remove), stringResource(R.string.pairip_remove_desc), opts.removePairipLicense,
                         { opts = opts.copy(removePairipLicense = it) })
+                    // v1.9.6 bypass client-side root detection (RootBeer + common isRooted/isJailBroken checks)
+                    SwitchRow(stringResource(R.string.root_bypass), stringResource(R.string.root_bypass_desc), opts.bypassRootDetection,
+                        { opts = opts.copy(bypassRootDetection = it) })
                     SwitchRow(stringResource(R.string.opt_single_process), stringResource(R.string.opt_single_process_desc), opts.singleProcess,
                         { opts = opts.copy(singleProcess = it) })
                     SwitchRow(stringResource(R.string.opt_optional_deps), stringResource(R.string.opt_optional_deps_desc), opts.optionalDeps,

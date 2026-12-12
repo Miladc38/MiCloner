@@ -182,6 +182,13 @@ data class CloneRequest(
      * loader and manifest-only pipelines (manifest edit only; the license-code neuter needs a dex-rewrite pipeline).
      */
     val removePairip: Boolean = false,
+    /**
+     * v1.9.6 "Bypass root detection": rewrite the app's client-side root detectors (RootBeer + the
+     * isRooted/isDeviceRooted/isJailBroken/checkRoot… name sweep) to return false so the clone runs on a rooted phone.
+     * Pure dex edit — ignored in manifest-only mode. Does NOT beat server-verified Play Integrity / SafetyNet, strong
+     * native (.so) anti-tamper, or server-side re-checks.
+     */
+    val bypassRoot: Boolean = false,
 )
 
 /**
@@ -270,6 +277,10 @@ data class PatchReport(
     var pairip: String = "off",
     /** v1.9.3 license-tier dex fix: number of com.pairip.licensecheck* methods no-op'd so the check never runs. */
     var pairipDexNeutered: Int = 0,
+    /** v1.9.6 "Bypass root detection": "off" / "nothing to patch" / "neutralised N …". */
+    var rootBypass: String = "off",
+    /** v1.9.6 number of client-side root-check methods (RootBeer + name sweep) rewritten to return false. */
+    var rootChecksNeutered: Int = 0,
     /** v1.5.0 #78 the source analysis came from the batch cache (patch once, sign many). */
     var analysisCached: Boolean = false,
     /** v1.7.7 code patches: ad networks found (id → evidence), entry points patched per network, screenshot counts. */
@@ -315,6 +326,7 @@ data class PatchReport(
         append(".so: ").append(if (nativeHits.isEmpty()) "none" else nativeHits.joinToString("; ")).append(if (nativePatched > 0) " (patched $nativePatched)" else "").append('\n')
         if (loaderMode) append("loader: ").append(loaderNames).append(" name(s) redirected at runtime\n")
         if (pairip != "off") append("pairip: ").append(pairip).append('\n')
+        if (rootBypass != "off") append("root bypass: ").append(rootBypass).append('\n')
         append("device profile: ").append(identityProfile ?: "real device").append('\n')
         if (codePatch != "off") {
             append("code patches: ").append(codePatch).append('\n')

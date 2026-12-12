@@ -137,6 +137,13 @@ data class CloneOptions(
      * (libpairipcore / com.pairip.application.Application), where removing them would crash the app. Off by default.
      */
     val removePairipLicense: Boolean = false,
+    /**
+     * v1.9.6 "Bypass root detection": rewrites the app's client-side root checks (RootBeer + common isRooted /
+     * isDeviceRooted / isJailBroken / checkRoot detectors) to report "not rooted", so apps that refuse to run on a
+     * rooted phone keep working as a clone. Needs a dex rewrite (not manifest-only). Does NOT beat Play Integrity /
+     * SafetyNet, native anti-tamper, or server-side checks. Off by default.
+     */
+    val bypassRootDetection: Boolean = false,
 ) {
     fun toJson(): String = JSONObject().apply {
         put("hideIcon", hideIcon); put("pinShortcut", pinShortcut); put("shareMenu", shareMenu); put("textMenu", textMenu)
@@ -155,7 +162,7 @@ data class CloneOptions(
         lockPatternHash?.let { put("lockPatternHash", it) }; gateCodeHash?.let { put("gateCodeHash", it) }; put("lockTimeoutSec", lockTimeoutSec)
         put("lockOnScreenOff", lockOnScreenOff); put("calcDisguise", calcDisguise); recipe?.let { put("recipe", it) }
         versionName?.let { put("versionName", it) }; put("versionCodeMode", versionCodeMode); versionCode?.let { put("versionCode", it) }
-        put("bypassSignatureCheck", bypassSignatureCheck); put("removePairipLicense", removePairipLicense)
+        put("bypassSignatureCheck", bypassSignatureCheck); put("removePairipLicense", removePairipLicense); put("bypassRootDetection", bypassRootDetection)
         minSdk?.let { put("minSdk", it) }; targetSdk?.let { put("targetSdk", it) }; installLocation?.let { put("installLocation", it) }
         largeHeap?.let { put("largeHeap", it) }; supportsRtl?.let { put("supportsRtl", it) }; extractNativeLibs?.let { put("extractNativeLibs", it) }
     }.toString()
@@ -304,7 +311,7 @@ data class CloneOptions(
                 battery = o.optString("battery", ""), samePermissions = o.optBoolean("samePermissions"),
                 denyOps = o.optJSONArray("denyOps")?.let { a -> List(a.length()) { a.getString(it) }.toSet() } ?: emptySet(),
                 revokePerms = o.optJSONArray("revokePerms")?.let { a -> List(a.length()) { a.getString(it) }.toSet() } ?: emptySet(),
-                manifestOnly = o.optBoolean("manifestOnly"), sharedUser = o.optString("sharedUser", "remove"), loader = o.optBoolean("loader") || o.optBoolean("browserSignIn"), browserSignIn = o.optBoolean("browserSignIn"), singleProcess = o.optBoolean("singleProcess"), optionalDeps = o.optBoolean("optionalDeps"), mapsApiKey = o.optString("mapsApiKey", ""), ignoreCrashes = o.optBoolean("ignoreCrashes"), localActivities = o.optBoolean("localActivities"), grantAllPerms = o.optBoolean("grantAllPerms"), removeAds = o.optBoolean("removeAds"), bypassSignatureCheck = o.optBoolean("bypassSignatureCheck"), removePairipLicense = o.optBoolean("removePairipLicense"),
+                manifestOnly = o.optBoolean("manifestOnly"), sharedUser = o.optString("sharedUser", "remove"), loader = o.optBoolean("loader") || o.optBoolean("browserSignIn"), browserSignIn = o.optBoolean("browserSignIn"), singleProcess = o.optBoolean("singleProcess"), optionalDeps = o.optBoolean("optionalDeps"), mapsApiKey = o.optString("mapsApiKey", ""), ignoreCrashes = o.optBoolean("ignoreCrashes"), localActivities = o.optBoolean("localActivities"), grantAllPerms = o.optBoolean("grantAllPerms"), removeAds = o.optBoolean("removeAds"), bypassSignatureCheck = o.optBoolean("bypassSignatureCheck"), removePairipLicense = o.optBoolean("removePairipLicense"), bypassRootDetection = o.optBoolean("bypassRootDetection"),
                 disabledComponents = o.optJSONArray("disabledComponents")?.let { a -> List(a.length()) { a.getString(it) }.toSet() } ?: emptySet(),
                 extraLaunchers = o.optJSONArray("extraLaunchers")?.let { a -> List(a.length()) { a.getString(it) }.toSet() } ?: emptySet(),
                 localeLabels = o.optJSONObject("localeLabels")?.let { j -> j.keys().asSequence().associateWith { k -> j.optString(k) } } ?: emptyMap(),
