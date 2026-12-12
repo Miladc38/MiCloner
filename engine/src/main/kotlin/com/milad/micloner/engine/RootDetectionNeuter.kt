@@ -40,15 +40,37 @@ object RootDetectionNeuter {
     /** Library class trees whose boolean/int methods are detectors and safe to neutralise wholesale. */
     val LIB_PREFIXES = listOf("Lcom/scottyab/rootbeer/")
 
-    /** Exact method simple-names (lower-cased) treated as root/jailbreak detectors in ANY class when they return Z or I. */
+    /**
+     * Exact method simple-names (lower-cased) treated as an environment/tamper detector in ANY class when they return Z
+     * or I. Every name here means "a bad condition is present" (rooted / emulator / hooked / debugged / tampered), so
+     * forcing the method to return 0 = false/clean is always the safe direction. Names whose "true" means a GOOD state
+     * (isGenuine, isSignatureValid, verifyIntegrity…) are deliberately NOT here — the signature path is handled at
+     * runtime by SigKill, and flipping a "good" check to false would break the app.
+     */
     val NAME_HITS = setOf(
+        // root / jailbreak
         "isrooted", "isdevicerooted", "isrooted2", "isrootedwithbusyboxcheck", "isrootedwithoutbusyboxcheck",
         "isrootavailable", "isrooteddevice", "checkroot", "checkrootmethod1", "checkrootmethod2", "checkrootmethod3",
         "detectroot", "checkforroot", "checkforrootnative", "hasroot", "isroot", "rootdetected", "isdevicerootedornot",
         "checksuexists", "checkforsubinary", "checkforbusyboxbinary", "checkformagiskbinary", "checkformagisk",
         "detectrootmanagementapps", "detectpotentiallydangerousapps", "detectrootcloakingapps",
         "detecttestkeys", "checkfordangerousprops", "checkforrwpaths",
-        "isjailbroken", "isjailbroke", "jailbroken", "ismagiskpresent", "ismagiskinstalled",
+        "isjailbroken", "isjailbroke", "jailbroken", "ismagiskpresent", "ismagiskinstalled", "ismagiskhide",
+        "iszygisk", "issupersu", "issuperuser",
+        // emulator
+        "isemulator", "detectemulator", "checkemulator", "isrunningonemulator", "isemulatordetected",
+        "checkisemulator", "isdeviceemulator", "runningonemulator", "checkemulatorfiles",
+        // hooking frameworks (Frida / Xposed / Substrate / LSPosed / Zygisk)
+        "isfrida", "detectfrida", "checkfrida", "isfridadetected", "isfridaserverrunning", "detectfridaserver",
+        "isfridarunning", "isxposed", "detectxposed", "isxposedactive", "isxposedinstalled", "checkxposed",
+        "isxposeddetected", "ishooked", "detecthook", "checkhook", "ishookdetected", "detecthooking",
+        "isinstrumented", "detectsubstrate", "issubstrate", "detectinstrumentation", "ishookingframeworkpresent",
+        // debugger / anti-debug
+        "isdebugged", "isbeingdebugged", "detectdebugger", "checkdebugger", "isdebuggerattached",
+        "isdebuggerconnected", "antidebug", "isdebugdetected", "detectdebugging",
+        // repackaging / tamper / integrity-compromised (true == tampered)
+        "istampered", "detecttamper", "checktamper", "istamperdetected", "isrepackaged", "detectrepackaging",
+        "isrepackage", "isintegritycompromised", "isappmodified", "isapptampered", "issignaturetampered",
     )
 
     private fun simpleName(m: Method): String = m.name.lowercase()

@@ -145,40 +145,61 @@ public final class SigKill {
     }
 
     private static Object buildSigningDetails(Signature[] sigs) {
+        Object details = null;
         try {
             Class<?> sd = Class.forName("android.content.pm.SigningDetails");
             // SigningDetails(Signature[] signatures, int signatureSchemeVersion) — API 31+; older is PackageParser$SigningDetails.
             try {
                 java.lang.reflect.Constructor<?> c = sd.getDeclaredConstructor(Signature[].class, int.class);
                 c.setAccessible(true);
-                return c.newInstance(sigs, 3);
+                details = c.newInstance(sigs, 3);
             } catch (Throwable ignored) { }
-            java.lang.reflect.Constructor<?>[] cs = sd.getDeclaredConstructors();
-            for (java.lang.reflect.Constructor<?> c : cs) {
-                Class<?>[] pt = c.getParameterTypes();
-                if (pt.length >= 1 && pt[0] == Signature[].class) {
-                    Object[] args = new Object[pt.length];
-                    args[0] = sigs;
-                    for (int i = 1; i < pt.length; i++) args[i] = pt[i] == int.class ? Integer.valueOf(3) : null;
-                    c.setAccessible(true);
-                    try { return c.newInstance(args); } catch (Throwable ignored) { }
+            if (details == null) {
+                java.lang.reflect.Constructor<?>[] cs = sd.getDeclaredConstructors();
+                for (java.lang.reflect.Constructor<?> c : cs) {
+                    Class<?>[] pt = c.getParameterTypes();
+                    if (pt.length >= 1 && pt[0] == Signature[].class) {
+                        Object[] args = new Object[pt.length];
+                        args[0] = sigs;
+                        for (int i = 1; i < pt.length; i++) args[i] = pt[i] == int.class ? Integer.valueOf(3) : null;
+                        c.setAccessible(true);
+                        try { details = c.newInstance(args); break; } catch (Throwable ignored) { }
+                    }
                 }
             }
         } catch (Throwable t) { warn("buildSigningDetails", t); }
-        try {
-            Class<?> sd = Class.forName("android.content.pm.PackageParser$SigningDetails");
-            java.lang.reflect.Constructor<?> c = sd.getDeclaredConstructor(Signature[].class, int.class);
-            c.setAccessible(true);
-            return c.newInstance(sigs, 3);
-        } catch (Throwable ignored) { }
-        return null;
+        if (details == null) {
+            try {
+                Class<?> sd = Class.forName("android.content.pm.PackageParser$SigningDetails");
+                java.lang.reflect.Constructor<?> c = sd.getDeclaredConstructor(Signature[].class, int.class);
+                c.setAccessible(true);
+                details = c.newInstance(sigs, 3);
+            } catch (Throwable ignored) { }
+        }
+        // v1.9.9: whatever constructor shaped it, force the signer array ourselves so getApkContentsSigners() and
+        // getSigningCertificateHistory() both report the original certificate on every OEM / API variant, and clear any
+        // past-signing-certificate field so the platform does not flag a false key rotation.
+        if (details != null) forceSignatures(details, sigs);
+        return details;
     }
 
-    private static void overwriteSignatures(Object signingDetails, Signature[] sigs) {
-        for (String name : new String[] { "mSignatures", "signatures", "pastSigningCertificates" }) {
+    /**
+     * Pin the signer array on a SigningDetails to {@code sigs}. getApkContentsSigners() returns
+     * {@code mSigningDetails.getSignatures()}, so overwriting every Signature[] "current signers" field guarantees the
+     * spoofed value survives regardless of which constructor built the object. The past/rotation arrays are nulled so
+     * getSigningCertificateHistory() falls back to the current signers and hasPastSigningCertificates() stays false.
+     */
+    private static void forceSignatures(Object signingDetails, Signature[] sigs) {
+        for (String name : new String[] { "mSignatures", "signatures" }) {
             try {
                 Field f = findField(signingDetails.getClass(), name);
-                if (f != null && f.getType() == Signature[].class) { f.setAccessible(true); f.set(signingDetails, sigs); }
+                if (f != null && f.getType() == Signature[].class) { f.setAccessible(true); f.set(signingDetails, sigs.clone()); }
+            } catch (Throwable ignored) { }
+        }
+        for (String name : new String[] { "mPastSigningCertificates", "pastSigningCertificates" }) {
+            try {
+                Field f = findField(signingDetails.getClass(), name);
+                if (f != null && f.getType() == Signature[].class) { f.setAccessible(true); f.set(signingDetails, null); }
             } catch (Throwable ignored) { }
         }
     }
@@ -271,13 +292,44 @@ public final class SigKill {
         private final Object real;
         PmHandler(Object real) { this.real = real; }
         @Override public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+            String name = method.getName();
+            // v1.9.9: hasSigningCertificate(...) for our own package must answer true for the ORIGINAL cert, whatever
+            // the real (re-signed) clone would say. The modern RASP path is
+            // getPackageInfo(GET_SIGNING_CERTIFICATES) → signingInfo.getApkContentsSigners() → compare; some SDKs use
+            // PackageManager.hasSigningCertificate(pkg, digest, type) directly, which never crosses the CREATOR path,
+            // so it is answered here. Args: (String pkg, byte[] cert, int type) or (int uid, byte[] cert, int type).
+            if ("hasSigningCertificate".equals(name) && args != null && args.length == 3
+                    && args[1] instanceof byte[] && args[2] instanceof Integer) {
+                try {
+                    boolean self = (args[0] instanceof String && isSelf((String) args[0]));
+                    if (self) {
+                        Boolean spoof = certMatches((byte[]) args[1], (Integer) args[2]);
+                        if (spoof != null && spoof.booleanValue()) return Boolean.TRUE;
+                    }
+                } catch (Throwable ignored) { }
+            }
             Object result;
             try { result = method.invoke(real, args); }
             catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause() != null ? e.getCause() : e; }
             try {
-                if (result instanceof PackageInfo && "getPackageInfo".equals(method.getName())) return fix((PackageInfo) result);
+                if (result instanceof PackageInfo) return fix((PackageInfo) result);
             } catch (Throwable ignored) { }
             return result;
         }
+    }
+
+    /** True when {@code cert} (raw X.509 DER, or its SHA-256) equals one of our spoofed original signatures. */
+    private static Boolean certMatches(byte[] cert, int type) {
+        try {
+            Signature[] sigs = fakeSigs;
+            if (sigs == null || cert == null) return null;
+            for (Signature s : sigs) {
+                byte[] der = s.toByteArray();
+                byte[] mine = der;
+                if (type == 1 /* CERT_INPUT_SHA256 */) mine = java.security.MessageDigest.getInstance("SHA-256").digest(der);
+                if (java.util.Arrays.equals(mine, cert)) return Boolean.TRUE;
+            }
+            return Boolean.FALSE;
+        } catch (Throwable t) { warn("certMatches", t); return null; }
     }
 }
