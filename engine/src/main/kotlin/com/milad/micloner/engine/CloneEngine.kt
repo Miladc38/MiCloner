@@ -114,6 +114,12 @@ class CloneEngine(private val key: SigningKey) {
         val signKey = request.signingKeyFor?.invoke(newPkg) ?: key
         // v1.9.7 the clone's own signing certificate (DER), used to patch native self-signature checks to the clone's hash.
         val signCertDer: ByteArray? = runCatching { signKey.certificate.encoded }.getOrNull()
+        // v1.9.7 the app's ORIGINAL signer certificate(s) (DER). A native self-check embeds a fingerprint of these; we
+        // swap it to the clone's. Read once from the first source APK that yields a signer. Empty ⇒ nothing to swap.
+        val originalCertsForSig: List<ByteArray> =
+            if (request.bypassSignature && !request.manifestOnly && signCertDer != null)
+                ordered.firstNotNullOfOrNull { f -> OriginalSignature.certificates(f).ifEmpty { null } } ?: emptyList()
+            else emptyList()
         val outDir = File(workDir, newPkg).apply { deleteRecursively(); mkdirs() }
         val authorityRenames = HashMap<String, String>()
         // v1.6.0: permissions declared per APK, so references in one split to a permission another declares follow.
@@ -335,29 +341,31 @@ class CloneEngine(private val key: SigningKey) {
                 // native libraries: scan + report; optional same-length patch (aggressive mode).
                 nativeLibs(module, pkg, newPkg, request, plan, report)
 
-                // v1.9.7 "Bypass signature check" (native side): some apps verify their own signing cert in C/C++ at
-                // JNI_OnLoad (e.g. Nagram's jni/integrity verifySign) and refuse to load when re-signed. Overwrite the
-                // library's hard-coded expected-signature constant with the hash of the clone's OWN certificate, in place
-                // (same length), so the native check passes. Known constants only; no-op for apps that don't embed one.
-                if (request.bypassSignature && !request.manifestOnly && signCertDer != null) {
-                    val sos = module.zipEntryMap.listInputSources().map { it.alias }
-                        .filter { it.startsWith("lib/") && it.endsWith(".so") }
-                    for (so in sos) {
-                        val bytes = runCatching { readSource(module, so) }.getOrNull() ?: continue
-                        if (!NativeSignaturePatch.containsKnown(bytes)) continue
-                        val r = try { NativeSignaturePatch.patch(bytes, signCertDer) } catch (t: Throwable) {
-                            log += "WARN ${src.name}/$so: native signature patch failed, kept unchanged: ${t.javaClass.simpleName}: ${t.message}"; continue
+                // v1.9.7 "Bypass signature check" (native side, GENERIC): defeats apps that verify their own signing
+                // certificate in C/C++ (e.g. a jni/integrity verifySign in JNI_OnLoad) and refuse to load when re-signed.
+                // No per-app constant: we swap every embedded form of the app's ORIGINAL certificate fingerprint to the
+                // clone's own, in place (same length), so the native check recomputes the clone's hash and matches. Scans
+                // native libs, dex, resources and assets; skips media and the signature files themselves. No-op when the
+                // library embeds no recognizable form of the original fingerprint.
+                if (request.bypassSignature && !request.manifestOnly && originalCertsForSig.isNotEmpty() && signCertDer != null) {
+                    val targets = module.zipEntryMap.listInputSources().map { it.alias }.filter { scanForSig(it) }
+                    for (t in targets) {
+                        val bytes = runCatching { readSource(module, t) }.getOrNull() ?: continue
+                        if (!NativeSignatureBypass.containsAny(bytes, originalCertsForSig)) continue
+                        val r = try { NativeSignatureBypass.patch(bytes, originalCertsForSig, signCertDer) } catch (th: Throwable) {
+                            log += "WARN ${src.name}/$t: signature-fingerprint patch failed, kept unchanged: ${th.javaClass.simpleName}: ${th.message}"; continue
                         }
-                        if (r.bytes != null && r.count > 0) {
-                            val method = module.getInputSource(so)?.method ?: java.util.zip.ZipEntry.DEFLATED
-                            replaceSource(module, so, r.bytes, method)
-                            report.nativeSigPatched += r.count
-                            if (r.app != null && report.nativeSigApp == null) report.nativeSigApp = r.app
-                            log += "${src.name}/$so: native self-signature check patched to the clone's certificate (${r.app}, ${r.count} site(s))"
+                        if (r.bytes != null && r.hits.isNotEmpty()) {
+                            val method = module.getInputSource(t)?.method ?: java.util.zip.ZipEntry.DEFLATED
+                            replaceSource(module, t, r.bytes, method)
+                            report.nativeSigPatched += r.hits.size
+                            report.nativeSigFiles++
+                            r.hits.forEach { report.nativeSigForms.add(it.form) }
+                            log += "${src.name}/$t: self-signature check patched to the clone's certificate (${r.hits.size} site(s): ${r.hits.joinToString { it.form }.take(120)})"
                         }
                     }
                     if (report.nativeSigPatched > 0 && report.nativeSig == "off")
-                        report.nativeSig = "patched ${report.nativeSigPatched} native check(s)" + (report.nativeSigApp?.let { " ($it)" } ?: "")
+                        report.nativeSig = "patched ${report.nativeSigPatched} fingerprint(s) in ${report.nativeSigFiles} file(s) [${report.nativeSigForms.joinToString().take(140)}]"
                 }
 
                 // v1.7.7 code patches: each app dex rewritten with the plan; the runtime dex goes into the base.
@@ -808,6 +816,18 @@ class CloneEngine(private val key: SigningKey) {
     private fun readEntry(f: File, name: String): ByteArray? = runCatching {
         java.util.zip.ZipFile(f).use { z -> z.getEntry(name)?.let { e -> z.getInputStream(e).use { it.readBytes() } } }
     }.getOrNull()
+
+    /** v1.9.7 which entries to scan for an embedded signing-cert fingerprint: code/data, not media or the signature files. */
+    private fun scanForSig(alias: String): Boolean {
+        if (alias.startsWith("META-INF/")) return false // the signature itself; never touch it
+        val a = alias.lowercase()
+        val skip = listOf(".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".ico", ".svg",
+            ".mp3", ".mp4", ".ogg", ".oga", ".wav", ".m4a", ".aac", ".opus", ".flac", ".webm", ".mkv",
+            ".ttf", ".otf", ".woff", ".woff2", ".zip", ".jar")
+        if (skip.any { a.endsWith(it) }) return false
+        return a.endsWith(".so") || a.endsWith(".dex") || a == "resources.arsc" ||
+            a.startsWith("assets/") || a.startsWith("lib/") || a.startsWith("res/") || !a.contains('/')
+    }
 
     private fun readSource(module: ApkModule, name: String): ByteArray =
         module.getInputSource(name)!!.openStream().use { it.readBytes() }

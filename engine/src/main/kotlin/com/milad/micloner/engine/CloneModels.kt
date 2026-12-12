@@ -281,10 +281,11 @@ data class PatchReport(
     var rootBypass: String = "off",
     /** v1.9.6 number of client-side root-check methods (RootBeer + name sweep) rewritten to return false. */
     var rootChecksNeutered: Int = 0,
-    /** v1.9.7 native self-signature check (e.g. Nagram jni/integrity): "off" / "patched N …". */
+    /** v1.9.7 generic native/self-signature check bypass (fingerprint swap): "off" / "patched N fingerprint(s) …". */
     var nativeSig: String = "off",
     var nativeSigPatched: Int = 0,
-    var nativeSigApp: String? = null,
+    var nativeSigFiles: Int = 0,
+    var nativeSigForms: MutableSet<String> = mutableSetOf(),
     /** v1.5.0 #78 the source analysis came from the batch cache (patch once, sign many). */
     var analysisCached: Boolean = false,
     /** v1.7.7 code patches: ad networks found (id → evidence), entry points patched per network, screenshot counts. */
