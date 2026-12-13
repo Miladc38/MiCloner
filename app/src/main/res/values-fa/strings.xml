@@ -98,7 +98,7 @@
     <string name="progress_done">قرینه آماده است</string>
     <string name="progress_done_sub">«\u2068%1$s\u2069» حالا کنار نسخهٔ اصلی نصب است.</string>
     <string name="progress_failed">ساخت کلون ناموفق بود</string>
-    <string name="open_clone">باز کردن</string>
+    <string name="open_clone">باز کردن قرینه</string>
     <string name="done">تمام</string>
     <string name="retry">تلاش دوباره</string>
     <string name="cancel">لغو</string>
@@ -216,7 +216,6 @@
     <string name="batch_stop">توقف</string>
     <string name="batch_background">پنهان کردن</string>
     <string name="batch_tap_install">برای ادامهٔ صف، در پنجرهٔ سیستم «نصب» را بزنید.</string>
-    <string name="open_installer">باز کردن نصب‌کننده</string>
     <string name="ch_jobs">پیشرفت کلون</string>
     <string name="ch_updates">به‌روزرسانی کلون‌ها</string>
     <string name="ch_install">تأیید نصب</string>
@@ -1887,10 +1886,6 @@
     <string name="sort_source">بر اساس برنامهٔ اصلی</string>
     <string name="backup_last">آخرین پشتیبان: %1$s</string>
     <string name="backup_never">هنوز روی این گوشی پشتیبانی گرفته نشده</string>
-    <string name="home_greet_morning">صبح بخیر</string>
-    <string name="home_greet_afternoon">ظهر بخیر</string>
-    <string name="home_greet_evening">عصر بخیر</string>
-    <string name="home_greet_night">شب بخیر</string>
     <string name="home_backup_title">از کلون‌هایتان پشتیبان بگیرید</string>
     <string name="home_backup_desc">یک فایل رمزدار، تنظیمات کلون‌ها، گروه‌ها، پیش‌تنظیم‌ها و تم‌هایتان را امن نگه می‌دارد.</string>
     <string name="home_backup_now">پشتیبان‌گیری</string>
@@ -2002,4 +1997,13 @@
     <string name="wn_230_1">کادر آمار ساخت حذف شد؛ حلقهٔ دور قرینه و فهرست مرحله‌ها پیشرفت را نشان می‌دهند.</string>
     <string name="wn_230_2">قرینه‌هایی که بیرون از برنامه حذف نصب شوند (تنظیمات گوشی، لانچر) خودکار از فهرست پاک می‌شوند.</string>
     <string name="wn_230_3">پس‌زمینهٔ حباب‌های نرم و آرام در همهٔ صفحه‌ها، با رنگ‌های پوستهٔ شما (قابل خاموش کردن از تنظیمات &gt; ظاهر).</string>
+    <string name="progress_installing">در حال نصب قرینه…</string>
+    <string name="installing_now">در حال نصب…</string>
+    <string name="show_installer_again">نمایش دوبارهٔ پنجرهٔ نصب</string>
+    <string name="theme_quick_dark">تم تیره</string>
+    <string name="theme_quick_light">تم روشن</string>
+    <string name="wn_231_1">دکمه‌ها بدون اسکرول دیده می‌شوند.</string>
+    <string name="wn_231_2">دکمهٔ نصب حین نصب حالت «در حال نصب…» می‌گیرد.</string>
+    <string name="wn_231_3">حباب‌ها کوچک‌تر و ظریف‌تر شدند.</string>
+    <string name="wn_231_4">پیام خوشامد بالای صفحه حذف شد؛ دکمهٔ سریع تم تیره/روشن در بالای صفحهٔ اصلی.</string>
 </resources>

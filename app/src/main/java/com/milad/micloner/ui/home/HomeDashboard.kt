@@ -12,6 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import kotlinx.coroutines.launch
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -171,12 +173,57 @@ fun HomeDashboard(a: HomeActions) {
 
 @Composable
 private fun HomeTitle() {
-    // v2.1.0: a quiet greeting for the time of day under the title
-    val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-    val greet = when (hour) { in 5..11 -> R.string.home_greet_morning; in 12..16 -> R.string.home_greet_afternoon; in 17..21 -> R.string.home_greet_evening; else -> R.string.home_greet_night }
-    Column(Modifier.padding(horizontal = 4.dp)) {
-        Text(stringResource(greet), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Mi Cloner", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+    // v2.3.1: the time-of-day greeting is gone; the title shares one row with a quick dark / light switch
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Mi Cloner", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary,
+            maxLines = 1, modifier = Modifier.weight(1f),
+        )
+        QuickThemeToggle()
+    }
+}
+
+/**
+ * v2.3.1 quick dark / light switch (like Telegram's moon / sun): moon while the app is light, sun while it is dark.
+ * Writes the same theme setting as Settings → Appearance (Light / Dark); when that setting follows the system it
+ * switches to the opposite of what is on screen now. Colours ease over (~300 ms, no activity restart) and the icon
+ * turns and cross-fades. Settings → Appearance can still set it back to "System".
+ */
+@Composable
+private fun QuickThemeToggle() {
+    val graph = LocalGraph.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val dark = LocalMiExtras.current.isDark
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val label = stringResource(if (dark) R.string.theme_quick_light else R.string.theme_quick_dark)
+    // the icon turns only after a tap here (not every time Home opens)
+    var tapped by remember { androidx.compose.runtime.mutableStateOf(false) }
+    IconButton(
+        onClick = {
+            tapped = true
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            val next = if (dark) com.milad.micloner.data.ThemeMode.LIGHT else com.milad.micloner.data.ThemeMode.DARK
+            scope.launch { graph.settings.setTheme(next) }
+        },
+    ) {
+        androidx.compose.animation.AnimatedContent(
+            targetState = dark,
+            transitionSpec = {
+                (fadeIn(androidx.compose.animation.core.tween(260)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(260), initialScale = 0.6f))
+                    .togetherWith(fadeOut(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(180), targetScale = 0.6f))
+            },
+            label = "themeIcon",
+        ) { isDark ->
+            // a quarter turn as the new icon arrives
+            val turn = remember { androidx.compose.animation.core.Animatable(if (tapped) -90f else 0f) }
+            LaunchedEffect(Unit) { turn.animateTo(0f, androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+            Icon(
+                painterResource(if (isDark) R.drawable.ms_sunny else R.drawable.ms_dark_mode),
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = turn.value },
+            )
+        }
     }
 }
 

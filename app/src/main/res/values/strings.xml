@@ -97,7 +97,7 @@
     <string name="progress_done">Your twin is ready</string>
     <string name="progress_done_sub">“\u2068%1$s\u2069” is now installed next to the original.</string>
     <string name="progress_failed">Clone failed</string>
-    <string name="open_clone">Open</string>
+    <string name="open_clone">Open clone</string>
     <string name="done">Done</string>
     <string name="retry">Try again</string>
     <string name="cancel">Cancel</string>
@@ -219,7 +219,6 @@
     <string name="batch_stop">Stop</string>
     <string name="batch_background">Hide</string>
     <string name="batch_tap_install">Tap Install in the system dialog to continue the queue.</string>
-    <string name="open_installer">Open installer</string>
     <string name="ch_jobs">Cloning progress</string>
     <string name="ch_updates">Clone updates</string>
     <string name="ch_install">Install confirmations</string>
@@ -1890,10 +1889,6 @@
     <string name="sort_source">By original app</string>
     <string name="backup_last">Last backup: %1$s</string>
     <string name="backup_never">No backup on this phone yet</string>
-    <string name="home_greet_morning">Good morning</string>
-    <string name="home_greet_afternoon">Good afternoon</string>
-    <string name="home_greet_evening">Good evening</string>
-    <string name="home_greet_night">Good night</string>
     <string name="home_backup_title">Back up your clones</string>
     <string name="home_backup_desc">One encrypted file keeps your clones’ settings, groups, presets and themes safe.</string>
     <string name="home_backup_now">Back up now</string>
@@ -2005,4 +2000,13 @@
     <string name="wn_230_1">The stats card on the building screen is gone; the ring around the clone and the stage list show the progress.</string>
     <string name="wn_230_2">Clones you uninstall outside Mi Cloner (system settings, the launcher) are removed from the list automatically.</string>
     <string name="wn_230_3">Soft, calm bubbles behind every screen, in your theme’s colours (can be turned off in Settings → Appearance).</string>
+    <string name="progress_installing">Installing the clone…</string>
+    <string name="installing_now">Installing…</string>
+    <string name="show_installer_again">Show the install window again</string>
+    <string name="theme_quick_dark">Dark theme</string>
+    <string name="theme_quick_light">Light theme</string>
+    <string name="wn_231_1">The buttons are visible without scrolling.</string>
+    <string name="wn_231_2">While installing, the Install button shows \"Installing…\".</string>
+    <string name="wn_231_3">The background bubbles are smaller and subtler.</string>
+    <string name="wn_231_4">The greeting at the top is gone; a quick dark / light theme button sits at the top of Home.</string>
 </resources>

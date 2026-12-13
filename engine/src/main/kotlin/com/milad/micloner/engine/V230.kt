@@ -63,6 +63,10 @@ object CloneReconcile {
  *
  * Positions are fractions of the screen width ([x]) and height ([y]); radii are fractions of the shorter side.
  * Each circle moves on two incommensurate sine waves with periods of 20–60 s, and breathes its size a few percent.
+ *
+ * v2.3.1 smaller and calmer: the largest circle is at most ~60 % of the shorter side across (2.3.0 had circles wider
+ * than the screen), medium ones 22–35 %, plus two small ones for rhythm; nine at most. They sit toward the edges and
+ * corners, and the building screen fades any circle that drifts into the area of the icons and title ([centerFade]).
  */
 object BubbleField {
 
@@ -79,21 +83,28 @@ object BubbleField {
         val breathe: Float, val pr: Float,
         /** relative opacity (0.7 … 1.15) so the stack is not flat */
         val weight: Float,
+        /** v2.3.1 colour: 0 = theme primary (muted), 1 = secondary, 2 = tertiary (both muted, for a little variety) */
+        val tone: Int = 0,
     )
 
-    /** Composed, not random: three huge corner/edge circles, a large one low on the end side, four medium ones. */
+    /**
+     * Composed, not random: three large corner/edge circles (≈ 56–60 % across), four medium ones (≈ 24–34 %) along the
+     * edges, two small ones (≈ 10–12 %) for rhythm. Nothing large sits in the upper middle where the building screen
+     * shows the two icons and the title.
+     */
     val BUBBLES: List<Bubble> = listOf(
-        Bubble(0.04f, 0.07f, 0.050f, 0.030f, 47f, 37f, 0.0f, 0.34f, 0.035f, 29f, 1.00f),
-        Bubble(1.02f, 0.40f, 0.040f, 0.045f, 41f, 53f, 1.9f, 0.31f, 0.030f, 34f, 0.95f),
-        Bubble(0.10f, 0.86f, 0.055f, 0.035f, 59f, 43f, 3.7f, 0.36f, 0.035f, 39f, 1.05f),
-        Bubble(0.88f, 1.03f, 0.045f, 0.025f, 37f, 31f, 5.1f, 0.27f, 0.030f, 26f, 0.90f),
-        Bubble(0.64f, 0.17f, 0.070f, 0.040f, 31f, 23f, 2.6f, 0.16f, 0.045f, 21f, 0.85f),
-        Bubble(0.36f, 0.50f, 0.080f, 0.050f, 53f, 29f, 4.3f, 0.17f, 0.040f, 33f, 0.80f),
-        Bubble(0.80f, 0.70f, 0.060f, 0.045f, 27f, 47f, 0.8f, 0.14f, 0.050f, 24f, 0.90f),
-        Bubble(0.24f, 0.28f, 0.050f, 0.060f, 43f, 57f, 6.0f, 0.11f, 0.050f, 22f, 0.75f),
+        Bubble(0.02f, 0.05f, 0.045f, 0.025f, 47f, 37f, 0.0f, 0.30f, 0.030f, 29f, 1.00f, 0),
+        Bubble(1.03f, 0.50f, 0.035f, 0.040f, 41f, 53f, 1.9f, 0.28f, 0.030f, 34f, 0.95f, 0),
+        Bubble(0.05f, 0.90f, 0.050f, 0.030f, 59f, 43f, 3.7f, 0.29f, 0.030f, 39f, 1.05f, 0),
+        Bubble(0.92f, 1.01f, 0.040f, 0.022f, 37f, 31f, 5.1f, 0.17f, 0.035f, 26f, 0.95f, 1),
+        Bubble(0.90f, 0.07f, 0.045f, 0.030f, 31f, 23f, 2.6f, 0.15f, 0.040f, 21f, 0.90f, 2),
+        Bubble(0.10f, 0.63f, 0.050f, 0.040f, 53f, 29f, 4.3f, 0.12f, 0.040f, 33f, 0.85f, 0),
+        Bubble(0.74f, 0.79f, 0.055f, 0.040f, 27f, 47f, 0.8f, 0.13f, 0.045f, 24f, 0.90f, 2),
+        Bubble(0.07f, 0.38f, 0.040f, 0.050f, 43f, 57f, 6.0f, 0.06f, 0.050f, 22f, 0.80f, 1),
+        Bubble(0.58f, 0.95f, 0.060f, 0.030f, 33f, 41f, 2.2f, 0.05f, 0.050f, 27f, 0.80f, 2),
     )
 
-    const val MAX = 8
+    const val MAX = 9
 
     private const val TAU = (2.0 * PI).toFloat()
 
@@ -103,4 +114,26 @@ object BubbleField {
 
     /** Fastest drift of [b] in screen fractions per second (an upper bound): keeps the motion calm. */
     fun maxSpeed(b: Bubble): Float = maxOf(abs(b.ax) * TAU / b.px, abs(b.ay) * TAU / b.py)
+
+    /** v2.3.1 the building screen's clear zone (icons + title): an ellipse in screen fractions. */
+    const val ZONE_X = 0.5f
+    const val ZONE_Y = 0.27f
+    const val ZONE_RX = 0.40f
+    const val ZONE_RY = 0.19f
+    /** opacity left for a circle sitting right in the clear zone */
+    const val ZONE_MIN = 0.22f
+
+    /**
+     * v2.3.1 opacity multiplier (ZONE_MIN…1) for a circle at ([x], [y]) with radius [r] (same units as [BUBBLES]) on the
+     * building screen: circles whose edge reaches into the icon/title area fade softly, the rest stay as they are.
+     * Plain float math, no allocation (called per circle per frame).
+     */
+    fun centerFade(x: Float, y: Float, r: Float): Float {
+        val dx = (x - ZONE_X) / ZONE_RX
+        val dy = (y - ZONE_Y) / ZONE_RY
+        val d = kotlin.math.sqrt(dx * dx + dy * dy) - 0.8f * r / ZONE_RX
+        val t = ((d - 0.35f) / 0.75f).coerceIn(0f, 1f)
+        val s = t * t * (3f - 2f * t)
+        return ZONE_MIN + (1f - ZONE_MIN) * s
+    }
 }

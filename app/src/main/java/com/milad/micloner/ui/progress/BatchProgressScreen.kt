@@ -71,7 +71,6 @@ import com.milad.micloner.core.BatchKind
 import com.milad.micloner.core.BatchState
 import com.milad.micloner.core.CloneJobState
 import com.milad.micloner.core.JobPhase
-import com.milad.micloner.installer.PendingConfirm
 import com.milad.micloner.ui.LocalGraph
 import com.milad.micloner.ui.components.AppIcon
 import com.milad.micloner.ui.theme.LocalMiExtras
@@ -83,7 +82,6 @@ private fun digits(n: Int) = String.format(java.util.Locale.getDefault(), "%d", 
 @Composable
 fun BatchProgressScreen(b: BatchState, onClose: () -> Unit) {
     val graph = LocalGraph.current
-    val context = LocalContext.current
     val c = MaterialTheme.colorScheme
     val glow = LocalMiExtras.current.glow
     val overall by animateFloatAsState(if (b.finished) 1f else b.overall, spring(stiffness = 120f), label = "o")
@@ -152,7 +150,8 @@ fun BatchProgressScreen(b: BatchState, onClose: () -> Unit) {
             Surface(color = c.tertiaryContainer, shape = RoundedCornerShape(24.dp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.batch_tap_install), color = c.onTertiaryContainer, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { PendingConfirm.reopen(context) }) { Text(stringResource(R.string.open_installer)) }
+                    // v2.3.1 only when the install window is waiting but not on screen (after ~3 s back in Mi Cloner)
+                    ShowInstallerAgain(waiting)
                 }
             }
         }

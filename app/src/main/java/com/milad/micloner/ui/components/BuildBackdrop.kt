@@ -18,7 +18,8 @@ enum class BackdropMood { IDLE, WORKING, DONE, FAILED }
 /**
  * Backdrop of the clone-building screens. v2.3.0: the same soft bubbles as every other screen ([AmbientBubbles]),
  * drifting a little faster while a clone is being built (still calm), one gentle swell when it is done, fading back
- * after a failure. Still with "Remove animations" / calm motion, hidden when Background bubbles is off.
+ * after a failure. Still with "Remove animations" / calm motion, hidden when Background bubbles is off. v2.3.1: circles
+ * fade softly where they would sit behind the icons or the title.
  */
 @Composable
 fun BuildBackdrop(mood: BackdropMood, modifier: Modifier = Modifier) {
@@ -45,5 +46,7 @@ fun BuildBackdrop(mood: BackdropMood, modifier: Modifier = Modifier) {
         // rises and settles back (sin over 0…π): +8 % at its peak
         swell = { 1f + 0.08f * sin(PI.toFloat() * bloom.value) },
         dim = { dim.value },
+        // v2.3.1 keep the area of the two icons and the title clear
+        clearCenter = true,
     )
 }

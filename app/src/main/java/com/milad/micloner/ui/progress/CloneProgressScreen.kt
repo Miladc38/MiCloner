@@ -40,6 +40,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -76,6 +79,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -164,16 +171,32 @@ fun CloneProgressScreen(onClose: () -> Unit) {
             else -> BackdropMood.WORKING
         },
     )
+    // v2.3.1 two parts: the content scrolls only when it really does not fit (small phone, large font) and the
+    // buttons are a bar pinned at the bottom, always above the navigation bar. Flexible gaps take the spare height,
+    // so on a normal phone everything — buttons included — is on one screen without scrolling.
     Column(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(0f to glow.copy(alpha = glow.alpha * 0.6f), 0.35f to Color.Transparent))
-            .statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp),
+            .statusBarsPadding(),
+    ) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val viewport = maxHeight
+        // short screens (or a big font eating the height): a smaller hero and tighter stage rows
+        val compact = viewport < 600.dp
+        val scroll = rememberScrollState()
+        Column(
+            Modifier.fillMaxSize()
+                .scrollFadeEdges(scroll)
+                .verticalScroll(scroll),
+        ) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = viewport).padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(48.dp))
-        Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
+        // flexible gaps (they share the spare height; none when the content is taller than the screen)
+        Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+        Spacer(Modifier.weight(0.9f))
+        Box(Modifier.fillMaxWidth().height(if (compact) 156.dp else 184.dp), contentAlignment = Alignment.Center) {
             val dir = if (rtl) -1f else 1f
             val spread = 74f * split.value
             // saffron sparks on success
@@ -233,7 +256,7 @@ fun CloneProgressScreen(onClose: () -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
         AnimatedContent(
             targetState = state.phase,
             transitionSpec = { fadeIn(spring(stiffness = 800f)).togetherWith(fadeOut(spring(stiffness = 1600f))) },
@@ -242,7 +265,8 @@ fun CloneProgressScreen(onClose: () -> Unit) {
             Text(
                 stringResource(
                     when (phase) {
-                        JobPhase.QUEUED, JobPhase.BUILDING, JobPhase.INSTALLING -> R.string.progress_building
+                        JobPhase.QUEUED, JobPhase.BUILDING -> R.string.progress_building
+                        JobPhase.INSTALLING -> R.string.progress_installing
                         JobPhase.WAITING_USER -> R.string.progress_waiting
                         JobPhase.DONE -> R.string.progress_done
                         JobPhase.FAILED -> R.string.progress_failed
@@ -278,17 +302,28 @@ fun CloneProgressScreen(onClose: () -> Unit) {
         }
         // v2.3.0 the progress / speed / time-left card is gone: the wavy ring around the twin shows progress, the stage
         // list below shows where the build is (time left stays in the notification)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(if (compact) 14.dp else 20.dp))
+        Spacer(Modifier.weight(0.35f))
 
         if (failed) {
             ErrorCard(state.errorCode, state.errorDetail, state.needBytes, state.freeBytes)
         } else if (notInstalled) {
             NotInstalledCard()
         } else {
-            Steps(state)
+            Steps(state, compact)
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.weight(1f))
+    }
+        }
+    }
 
+    // v2.3.1 the action bar: pinned at the bottom, above the navigation bar / keyboard, never scrolled away
+    val installing = state.phase == JobPhase.INSTALLING || state.phase == JobPhase.WAITING_USER
+    Column(
+        Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             when {
                 done -> {
@@ -310,20 +345,21 @@ fun CloneProgressScreen(onClose: () -> Unit) {
                         Text(stringResource(R.string.retry))
                     }
                 }
+                installing -> {
+                    // v2.3.1 the system installer is up (or about to be): the primary button only says so. The way back to
+                    // a hidden install window is the small text button below, after a few seconds.
+                    TextButton(onClick = { askCancel = true }) { Text(stringResource(R.string.cancel)) }
+                    InstallingButton()
+                }
                 else -> {
                     TextButton(onClick = { askCancel = true }) { Text(stringResource(R.string.cancel)) }
-                    if (state.phase == JobPhase.WAITING_USER) {
-                        Button(onClick = { com.milad.micloner.installer.PendingConfirm.reopen(context) }, shape = CircleShape) {
-                            Text(stringResource(R.string.open_installer))
-                        }
-                    } else {
-                        // v2.2.0: a long build keeps running in the background (notification shows the stage)
-                        FilledTonalButton(onClick = onClose, shape = CircleShape) { Text(stringResource(R.string.progress_hide)) }
-                    }
+                    // v2.2.0: a long build keeps running in the background (notification shows the stage)
+                    FilledTonalButton(onClick = onClose, shape = CircleShape) { Text(stringResource(R.string.progress_hide)) }
                 }
             }
         }
-        Spacer(Modifier.height(32.dp))
+        ShowInstallerAgain(waiting = state.phase == JobPhase.WAITING_USER)
+    }
     }
     }
 
@@ -344,6 +380,81 @@ fun CloneProgressScreen(onClose: () -> Unit) {
     // the build finished while the question was open: nothing left to stop
     LaunchedEffect(building) { if (!building) askCancel = false }
 }
+
+/**
+ * v2.3.1 the primary button while the system installer is open (or the install session is being written): not
+ * clickable, a small spinner and "Installing…". A second tap can never start a second session.
+ */
+@Composable
+internal fun InstallingButton(modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    val label = stringResource(R.string.installing_now)
+    FilledTonalButton(
+        onClick = {},
+        enabled = false,
+        shape = CircleShape,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            disabledContainerColor = c.secondaryContainer.copy(alpha = 0.7f),
+            disabledContentColor = c.onSecondaryContainer.copy(alpha = 0.85f),
+        ),
+        modifier = modifier.semantics { stateDescription = label },
+    ) {
+        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.onSecondaryContainer.copy(alpha = 0.85f))
+        Spacer(Modifier.width(8.dp))
+        Text(label)
+    }
+}
+
+/**
+ * v2.3.1 a small, clearly secondary "Show the install window again", only when the system install window is waiting
+ * but not on screen: it appears after Mi Cloner has been in front (resumed) for ~3 s while the install still waits for
+ * the user — the system dialog pauses Mi Cloner while it is shown, so it never appears on top of it.
+ */
+@Composable
+internal fun ShowInstallerAgain(waiting: Boolean) {
+    val context = LocalContext.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting, lifecycle) {
+        show = false
+        if (!waiting) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            try {
+                delay(3_000)
+                show = com.milad.micloner.installer.PendingConfirm.intent != null
+                kotlinx.coroutines.awaitCancellation()
+            } finally { show = false }
+        }
+    }
+    AnimatedVisibility(waiting && show, enter = fadeIn() + androidx.compose.animation.expandVertically(), exit = fadeOut() + androidx.compose.animation.shrinkVertically()) {
+        TextButton(onClick = { show = false; com.milad.micloner.installer.PendingConfirm.reopen(context) }) {
+            Text(stringResource(R.string.show_installer_again), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/**
+ * v2.3.1 soft fade at the top / bottom edge of a scrolling area, only on the side that has more to scroll, so content
+ * slides under the pinned action bar gently instead of being cut. Read in the draw phase (no recomposition on scroll).
+ */
+internal fun Modifier.scrollFadeEdges(scroll: androidx.compose.foundation.ScrollState, edge: androidx.compose.ui.unit.Dp = 28.dp): Modifier =
+    this.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val e = edge.toPx().coerceAtMost(size.height / 3f)
+            if (scroll.value > 0) {
+                drawRect(
+                    Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = e),
+                    size = Size(size.width, e), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            }
+            if (scroll.value < scroll.maxValue) {
+                drawRect(
+                    Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - e, endY = size.height),
+                    topLeft = Offset(0f, size.height - e), size = Size(size.width, e), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            }
+        }
 
 /** v2.2.0 keeps the display awake while a build is on screen (the foreground service keeps the work itself alive). */
 @Composable
@@ -382,7 +493,7 @@ internal fun rememberShownProgress(job: CloneJobState): MutableFloatState {
 }
 
 @Composable
-private fun Steps(job: CloneJobState) {
+private fun Steps(job: CloneJobState, compact: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val context = LocalContext.current
     val items = listOf(
@@ -402,7 +513,7 @@ private fun Steps(job: CloneJobState) {
         }
     }
     Surface(color = c.surfaceContainerLow.copy(alpha = 0.86f), shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = if (compact) 10.dp else 14.dp)) {
             items.forEachIndexed { i, res ->
                 val reached = i < current
                 val active = i == current
@@ -410,7 +521,7 @@ private fun Steps(job: CloneJobState) {
                     when { reached -> c.tertiary; active -> c.primary; else -> c.outlineVariant },
                     spring(stiffness = 800f), label = "dot",
                 )
-                Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(vertical = if (compact) 4.dp else 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     // v2.2.1 the current stage breathes gently (still with "Remove animations", slower with calm motion)
                     val breath = if (active && job.phase != JobPhase.DONE) rememberBreath() else null
                     Box(
@@ -590,24 +701,34 @@ internal fun NotInstalledActions(job: CloneJobState, index: Int, onClose: (() ->
             runCatching { if (apks.size <= 1) saveApk.launch(name) else saveApks.launch(name) }
         }
     }
+    // v2.3.1 one tap = one install session: the button turns into "Installing…" at once (the screen then switches to
+    // the installing state; if nothing started — files gone — it comes back after a moment)
+    var starting by remember(pkg) { mutableStateOf(false) }
+    LaunchedEffect(starting) { if (starting) { delay(2_000); starting = false } }
     val install: () -> Unit = {
-        if (graph.coordinator.keptApks(pkg) == null) android.widget.Toast.makeText(context, R.string.save_clone_gone, android.widget.Toast.LENGTH_LONG).show()
-        else graph.coordinator.installAgain(index)
+        if (!starting) {
+            if (graph.coordinator.keptApks(pkg) == null) android.widget.Toast.makeText(context, R.string.save_clone_gone, android.widget.Toast.LENGTH_LONG).show()
+            else { starting = true; graph.coordinator.installAgain(index) }
+        }
     }
     if (compact) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = install, enabled = !saving) { Text(stringResource(R.string.action_install)) }
-            TextButton(onClick = save, enabled = !saving) { Text(stringResource(if (saving) R.string.saving_clone else R.string.save)) }
+            TextButton(onClick = install, enabled = !saving && !starting) {
+                if (starting) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp); Spacer(Modifier.width(6.dp)) }
+                Text(stringResource(if (starting) R.string.installing_now else R.string.action_install))
+            }
+            TextButton(onClick = save, enabled = !saving && !starting) { Text(stringResource(if (saving) R.string.saving_clone else R.string.save)) }
         }
         return
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onClose != null) OutlinedButton(onClick = onClose, shape = CircleShape, enabled = !saving) { Text(stringResource(R.string.close)) }
-        Button(onClick = install, shape = CircleShape, enabled = !saving) {
+        if (onClose != null) OutlinedButton(onClick = onClose, shape = CircleShape, enabled = !saving && !starting) { Text(stringResource(R.string.close)) }
+        if (starting) InstallingButton()
+        else Button(onClick = install, shape = CircleShape, enabled = !saving) {
             Icon(painterResource(R.drawable.ms_system_update), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.action_install))
         }
-        FilledTonalButton(onClick = save, shape = CircleShape, enabled = !saving) {
+        FilledTonalButton(onClick = save, shape = CircleShape, enabled = !saving && !starting) {
             if (saving) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.onSecondaryContainer)
             else Icon(painterResource(R.drawable.ms_download), null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))

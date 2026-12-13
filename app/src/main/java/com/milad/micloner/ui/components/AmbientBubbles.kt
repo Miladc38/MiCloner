@@ -14,6 +14,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -43,7 +46,7 @@ private object BubbleClock {
  *
  *  - Colour: the theme's primary, muted toward the text colour, at ~5 % (a touch more in dark, where the circles come out
  *    slightly lighter than the background). Works for light / dark / pure black and every theme and contrast option.
- *  - Cheap: at most 8 `drawCircle` calls, nothing allocated per frame; the clock is a float state read only in the
+ *  - Cheap: at most 9 `drawCircle` calls, nothing allocated per frame; the clock is a float state read only in the
  *    draw phase (frames redraw, nothing recomposes); ~30 fps; runs only while the screen is resumed.
  *  - Still when Android's "Remove animations" is on or Mi Cloner's motion is set to calm ("standard").
  *  - Off entirely with Settings → Appearance → Background bubbles; "Low" visibility lowers the opacity.
@@ -51,6 +54,12 @@ private object BubbleClock {
  * @param pace drift speed multiplier, read by the frame loop (the building screen drifts a little faster while working)
  * @param swell radius multiplier read in the draw phase (a gentle bloom when a clone is done)
  * @param dim 0…1 read in the draw phase (fades the bubbles back after a failure)
+ * @param clearCenter v2.3.1 the building screen: circles reaching into the icons/title area fade softly
+ *   ([BubbleField.centerFade]) so nothing frames the icons awkwardly
+ *
+ * v2.3.1: smaller layout (largest ≈ 60 % of the short side), a very soft radial edge (centre alpha → 60 % at the rim)
+ * instead of a flat fill, and a few circles tinted with the muted secondary / tertiary colours. Each circle's brush is
+ * a unit-radius radial gradient built once per theme; the draw phase only translates and scales it.
  */
 @Composable
 fun AmbientBubbles(
@@ -58,6 +67,7 @@ fun AmbientBubbles(
     pace: () -> Float = { 1f },
     swell: () -> Float = { 1f },
     dim: () -> Float = { 0f },
+    clearCenter: Boolean = false,
 ) {
     val appearance = LocalMiAppearance.current
     if (!appearance.bubbles) return
@@ -70,11 +80,26 @@ fun AmbientBubbles(
     val still = systemStill || appearance.motion == "standard"
     val low = appearance.bubbleLevel == "low"
 
-    // per-bubble colours, computed when the theme changes (never per frame)
+    // per-bubble brushes, built when the theme changes (never per frame): unit-radius radial gradients around (0, 0)
+    val mute = if (dark) 0.45f else 0.22f
     val hue = lerp(c.primary, c.tertiary, 0.2f)
-    val tint = if (dark) lerp(hue, c.onBackground, 0.45f) else lerp(hue, c.onBackground, 0.22f)
-    val base = (if (dark) 0.065f else 0.055f) * (if (low) 0.55f else 1f)
-    val colors = remember(tint, base) { BubbleField.BUBBLES.map { tint.copy(alpha = (base * it.weight).coerceIn(0f, 1f)) } }
+    val tint0 = lerp(hue, c.onBackground, mute)
+    val tint1 = lerp(lerp(c.secondary, c.secondaryContainer, 0.4f), c.onBackground, mute)
+    val tint2 = lerp(lerp(c.tertiary, c.tertiaryContainer, 0.4f), c.onBackground, mute)
+    val base = (if (dark) 0.065f else 0.05f) * (if (low) 0.55f else 1f)
+    val brushes = remember(tint0, tint1, tint2, base) {
+        BubbleField.BUBBLES.map { b ->
+            val tint = when (b.tone) { 1 -> tint1; 2 -> tint2; else -> tint0 }
+            val a = (base * b.weight).coerceIn(0f, 1f)
+            Brush.radialGradient(
+                0f to tint.copy(alpha = a),
+                0.65f to tint.copy(alpha = a * 0.88f),
+                1f to tint.copy(alpha = a * 0.6f),
+                center = Offset.Zero,
+                radius = 1f,
+            )
+        }
+    }
 
     val paceNow by rememberUpdatedState(pace)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -109,12 +134,15 @@ fun AmbientBubbles(
                 val b = list[i]
                 val r = BubbleField.radius(b, t) * unit * grow
                 if (r <= 1f) continue
-                drawCircle(
-                    color = colors[i],
-                    radius = r,
-                    center = Offset(BubbleField.x(b, t) * size.width, BubbleField.y(b, t) * size.height),
-                    alpha = fade,
-                )
+                val cx = BubbleField.x(b, t)
+                val cy = BubbleField.y(b, t)
+                val a = if (clearCenter) fade * BubbleField.centerFade(cx, cy, BubbleField.radius(b, t) * unit / size.width) else fade
+                // the brush is a unit circle at the origin: move it into place and scale it to the radius
+                translate(cx * size.width, cy * size.height) {
+                    scale(r, r, pivot = Offset.Zero) {
+                        drawCircle(brush = brushes[i], radius = 1f, center = Offset.Zero, alpha = a)
+                    }
+                }
             }
         },
     )

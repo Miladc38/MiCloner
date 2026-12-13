@@ -1,7 +1,7 @@
 # Mi Cloner
 
 **Clone Android apps and customize everything — name, icon, version, device profile, data export/import.**
-Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.3.0**.
+Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.3.1**.
 
 Mi Cloner takes an installed app (or an APK / app bundle file), repackages it under a **new package name** and re-signs it on the phone itself, so a second copy installs next to the original with its own name, icon and data.
 
@@ -69,6 +69,12 @@ Mi Cloner takes an installed app (or an APK / app bundle file), repackages it un
 - Light / dark / AMOLED themes, dynamic color, 17 colour themes and your own; layout styles (spacing, corners, cards, grid or list); contrast levels (Standard / Medium / High or follow the phone), calm or expressive motion, Vazirmatn or the phone's font.
 - Fully right-to-left aware; Persian and English (follows the phone, selectable in the app).
 - Short, interruptible launch animation; launcher shortcuts; "What's new" sheet.
+
+### New in 2.3.1
+- **Buttons always in view:** on the building / result screens (ready, failed, install cancelled) the action buttons sit in a bar pinned at the bottom, above the navigation bar. The empty space above the icons shrinks to fit, so on a normal phone everything is on one screen; only on small screens or with a large font does the content scroll (with a soft fade under the buttons).
+- **Clear install state:** after tapping **Install** the button becomes a non-clickable "Installing…" with a small spinner while Android's install window is open — one tap, one install. If the window was hidden, a small "Show the install window again" appears after a few seconds; cancelling it brings back Close / Install / Save. The success button now reads **Open clone**.
+- **Smaller, subtler bubbles:** the largest is about 60 % of the screen's short side (some were wider than the screen), with medium and two small ones for rhythm, a very soft radial edge, a touch of the theme's secondary / tertiary colours, and a clear area behind the icons and title on the building screen.
+- **Home header:** the time-of-day greeting is gone; a quick moon / sun button next to the title switches between dark and light right away (the same setting as Settings → Appearance, which can still go back to System). Colours ease over in ~300 ms.
 
 ### New in 2.3.0
 - **Simpler building screen:** the progress / speed / time-left card is gone. The wavy ring around the twin shows the progress and the stage list (with its gently pulsing current stage) shows where the build is; time left is still in the notification.

@@ -295,7 +295,8 @@ fun shapesFor(corners: Float): Shapes = if (corners == 1f) MiShapes else Shapes(
 
 @Composable
 private fun animate(c: Color, label: String): Color =
-    androidx.compose.animation.animateColorAsState(c, androidx.compose.animation.core.spring(stiffness = 220f), label = label).value
+    // v2.3.1 ~300 ms ease (quick dark / light switch on Home, presets): smooth, no activity restart
+    androidx.compose.animation.animateColorAsState(c, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = label).value
 
 /** Every role eases to the new theme (no flash when switching presets). */
 @Composable
