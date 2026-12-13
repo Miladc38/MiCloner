@@ -93,20 +93,6 @@ object RootDetectionNeuter {
         "isproxyset", "isproxyenabled", "isusingproxy", "detectproxy", "ishttpproxy",
         // ADB / USB debugging (true == enabled)
         "isadbenabled", "isusbdebuggingenabled", "isadbactive", "checkadb",
-        // v2.3.5 developer options / development settings (true == developer mode on)
-        "isdeveloperoptionsenabled", "isdevelopermodeenabled", "isdevelopmentsettingsenabled", "isdeveloperoptionson",
-        "isdevmodeenabled", "isdevmode", "checkdeveloperoptions", "developeroptionsenabled", "isdevelopmentmode",
-        "isdeveloperenabled", "detectdevelopermode",
-        // v2.3.5 mock / fake location (true == mock location in use — a frequent client-side block)
-        "ismocklocation", "ismocklocationenabled", "ismocklocationon", "isusingmocklocation", "detectmocklocation",
-        "isfrommockprovider", "ismockgps", "isfakelocation", "isfakegps", "detectfakelocation", "ismocklocationactive",
-        // v2.3.5 sideload / installer source (true == not from an official store / unknown source)
-        "issideloaded", "isinstalledfromunknownsource", "isunknownsource", "isnotfromplaystore", "isfakeinstaller",
-        "isillegalinstall", "isinvalidinstaller", "isunofficialinstall", "isinstalledfromunofficialsource",
-        // v2.3.5 app-cloning / virtual-space / dual-app containers (true == running cloned / in a virtual space)
-        "isvirtualapp", "isvirtualspace", "isinvirtualspace", "isdualapp", "isappcloned", "isclonedapp",
-        "isrunningindualspace", "isparallelspace", "detectvirtualapp", "isvirtualenvironment", "isappclone",
-        "isdoubleapp", "ismultiopen", "isrunninginvirtualspace", "detectdualapp", "iscloneenvironment",
     )
 
     private fun simpleName(m: Method): String = m.name.lowercase()
