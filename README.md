@@ -1,7 +1,7 @@
 # Mi Cloner
 
 **Clone Android apps and customize everything — name, icon, version, device profile, data export/import.**
-Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.2.1**.
+Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.3.0**.
 
 Mi Cloner takes an installed app (or an APK / app bundle file), repackages it under a **new package name** and re-signs it on the phone itself, so a second copy installs next to the original with its own name, icon and data.
 
@@ -70,9 +70,14 @@ Mi Cloner takes an installed app (or an APK / app bundle file), repackages it un
 - Fully right-to-left aware; Persian and English (follows the phone, selectable in the app).
 - Short, interruptible launch animation; launcher shortcuts; "What's new" sheet.
 
+### New in 2.3.0
+- **Simpler building screen:** the progress / speed / time-left card is gone. The wavy ring around the twin shows the progress and the stage list (with its gently pulsing current stage) shows where the build is; time left is still in the notification.
+- **Uninstalled outside Mi Cloner? Gone from the list too:** when a clone Mi Cloner built and installed is uninstalled from the phone's settings or the launcher, Mi Cloner removes it from its list together with everything it kept for it (record, edited icon, rollback copies, build scratch, cached exports, shortcuts), just like Delete in the app. It reacts to Android's package-removed broadcast (updates are ignored) and double-checks every time the app comes back to the screen, so nothing is missed. Clones restored from a backup that are not installed yet, and clones Mi Cloner uninstalls itself to rebuild them, are kept. Files you saved yourself (exported APKs, backups) are never touched.
+- **Soft background bubbles on every screen:** large, calm circles in the theme's own colour drift slowly behind Home, Apps, Clones, Settings (also under the floating bar) and the building screen. Light, dark, pure black and every colour theme are supported. They stay still with calm motion or Android's "Remove animations", and Settings → Appearance → **Background bubbles** turns them off or makes them fainter (Low / Normal).
+
 ### New in 2.2.1
 - **Cancelling the install isn't a failure:** if you press Cancel on Android's install dialog, the screen says the clone was built and offers **Close**, **Install** (opens the install dialog again with the APK already built — no rebuild) and **Save** (pick a place in the file manager; one `.apk`, or an `.apks` for split apps that Mi Cloner and SAI can open). The built files stay until the screen is closed. Batches show the same per item.
-- **Calmer building screen:** the stage chip is gone; the current stage in the list gently pulses (still with "Remove animations", slower with calm motion). Progress, speed and time left stay.
+- **Calmer building screen:** the stage chip is gone; the current stage in the list gently pulses (still with "Remove animations", slower with calm motion). (The stats card was removed in 2.3.0.)
 - **Persian text in the right order:** speed ("۷۱ MB/ثانیه"), "APK ۲ از ۳", sizes and app names are bidi-isolated on the building screen, notification, Clones card, storage messages and the file-import dialog.
 - **Diagnostics:** a shared report lists the real error lines first (they could be cut off by a long log), hides framework asset/icon noise, and no longer counts a cancelled install as an error. "Free up space" in Settings no longer deletes the work folder of a build that is running.
 - **Fixed release key:** from this version on, release APKs built by CI are signed with one fixed key, so later versions install over it as updates.

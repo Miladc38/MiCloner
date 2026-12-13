@@ -276,7 +276,7 @@ fun AppsScreen(settings: AppSettings, onPickApk: () -> Unit, onSelectionMode: (B
     Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(0f to glow, 0.35f to c.background))
+            .background(Brush.verticalGradient(0f to glow, 0.35f to Color.Transparent)) // v2.3.0 bubbles show through
             .windowInsetsPadding(WindowInsets.statusBars)
             .nestedScroll(collapse),
     ) {

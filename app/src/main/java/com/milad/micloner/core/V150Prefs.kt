@@ -114,6 +114,16 @@ class V150Prefs(context: Context) {
     val font: StateFlow<String> = _font.asStateFlow()
     fun setFont(v: String) { p.edit().putString("uiFont", v).apply(); _font.value = v }
 
+    /** v2.3.0 soft drifting bubbles behind every main screen (on by default). */
+    private val _bubbles = bool("uiBubbles", true)
+    val bubbles: StateFlow<Boolean> = _bubbles.asStateFlow()
+    fun setBubbles(v: Boolean) { p.edit().putBoolean("uiBubbles", v).apply(); _bubbles.value = v }
+
+    /** v2.3.0 how visible the bubbles are: "normal" (default) or "low". */
+    private val _bubbleLevel = str("uiBubbleLevel", "normal")
+    val bubbleLevel: StateFlow<String> = _bubbleLevel.asStateFlow()
+    fun setBubbleLevel(v: String) { p.edit().putString("uiBubbleLevel", v).apply(); _bubbleLevel.value = v }
+
     /** Clones tab: reverse the chosen order (Z→A, oldest first …). */
     private val _cloneSortDesc = bool("cloneSortDesc", false)
     val cloneSortDesc: StateFlow<Boolean> = _cloneSortDesc.asStateFlow()
@@ -134,7 +144,8 @@ class V150Prefs(context: Context) {
         .put("launcherIcon", _icon.value).put("startTab", _start.value)
         .put("backupCompression", _comp.value).put("backupKdf", _kdf.value).put("nameTemplate", _nameTpl.value)
         .put("appsLayout", _appsLayout.value).put("uiDensity", _density.value).put("uiCorners", _corners.value).put("uiCards", _cards.value)
-        .put("uiContrast", _contrast.value).put("uiMotion", _motion.value).put("uiFont", _font.value).put("cloneSortDesc", _cloneSortDesc.value).toString()
+        .put("uiContrast", _contrast.value).put("uiMotion", _motion.value).put("uiFont", _font.value).put("cloneSortDesc", _cloneSortDesc.value)
+        .put("uiBubbles", _bubbles.value).put("uiBubbleLevel", _bubbleLevel.value).toString()
 
     fun importJson(json: String) {
         val o = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return
@@ -154,5 +165,7 @@ class V150Prefs(context: Context) {
         if (o.has("uiMotion")) setMotion(o.optString("uiMotion", "expressive"))
         if (o.has("uiFont")) setFont(o.optString("uiFont", "vazirmatn"))
         if (o.has("cloneSortDesc")) setCloneSortDesc(o.optBoolean("cloneSortDesc", false))
+        if (o.has("uiBubbles")) setBubbles(o.optBoolean("uiBubbles", true))
+        if (o.has("uiBubbleLevel")) setBubbleLevel(o.optString("uiBubbleLevel", "normal"))
     }
 }

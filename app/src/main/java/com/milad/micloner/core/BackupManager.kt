@@ -99,6 +99,8 @@ object BackupManager {
             } else r.copy(iconFile = null)
         }
         graph.clones.importJson(JSONArray().apply { records.forEach { put(it.toJson()) } }.toString())
+        // v2.3.0 restored clones that are not installed here stay as "Not installed" (ready to rebuild), never auto-removed
+        runCatching { CloneAutoRemove.forgetInstalled(graph.context, records.map { it.clonePackage }.filter { !CloneAutoRemove.isInstalled(graph.context, it) }) }
 
         // 3) groups, presets, settings
         val groups = json.optJSONArray("groups") ?: JSONArray()

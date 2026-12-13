@@ -121,12 +121,24 @@ object LegacyCleanup {
     }.getOrDefault(false)
 }
 
-/** v1.7.2 #4: a package was fully removed (also when Mi Cloner was not running) → retire its shortcuts. */
+/**
+ * v1.7.2 #4: a package was removed (also when Mi Cloner was not running) → retire its shortcuts.
+ * v2.3.0: and when it is a clone Mi Cloner installed, drop it from the list ([CloneAutoRemove]). Updates
+ * (EXTRA_REPLACING) are ignored. PACKAGE_REMOVED / PACKAGE_FULLY_REMOVED are exempt from the implicit-broadcast limits.
+ */
 class PackageRemovedReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pkg = intent.data?.schemeSpecificPart ?: return
         if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
         val pending = goAsync()
-        Thread { try { CloneShortcuts.forget(context, pkg) } finally { pending.finish() } }.start()
+        Thread {
+            try {
+                runCatching { CloneShortcuts.forget(context, pkg) }
+                val graph = (context.applicationContext as? com.milad.micloner.MiClonerApp)?.takeIf { it.isGraphReady }?.graph
+                if (graph != null) runCatching {
+                    kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(8_000) { CloneAutoRemove.onPackageRemoved(graph, pkg) } }
+                }
+            } finally { pending.finish() }
+        }.start()
     }
 }

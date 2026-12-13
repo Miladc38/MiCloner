@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.io.File
 import java.security.SecureRandom
 
@@ -55,6 +56,7 @@ class AppGraph(val context: Context) {
     init {
         // Original updated while we're alive -> re-check clones (debounced inside InstalledApps).
         apps.onPackagesChanged = { updates.refreshAsync(); recovery.discoverAsync("package change") }
+        apps.onPackageRemoved = { pkg -> scope.launch { runCatching { CloneAutoRemove.onPackageRemoved(this@AppGraph, pkg) } } }
     }
 
     /** v1.3.2: Mi Cloner's fixed shared key (same on every phone, nothing stored). */

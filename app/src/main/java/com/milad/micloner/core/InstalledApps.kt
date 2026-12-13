@@ -256,6 +256,9 @@ class InstalledApps(private val context: Context, private val scope: CoroutineSc
 
     // ---- package changes --------------------------------------------------------------------
 
+    /** v2.3.0 a package was removed (not an update); set by [AppGraph]. */
+    @Volatile var onPackageRemoved: ((String) -> Unit)? = null
+
     private fun registerPackageReceiver() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -269,6 +272,8 @@ class InstalledApps(private val context: Context, private val scope: CoroutineSc
                 // v1.7.2 #4: a removed clone takes its home-screen shortcuts with it
                 if (intent.action == Intent.ACTION_PACKAGE_REMOVED && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
                     intent.data?.schemeSpecificPart?.let { p -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { CloneShortcuts.forget(context, p) } } }
+                    // v2.3.0 a clone uninstalled outside Mi Cloner leaves the list while the app is open
+                    intent.data?.schemeSpecificPart?.let { p -> onPackageRemoved?.invoke(p) }
                 }
                 receiverJob?.cancel()
                 receiverJob = scope.launch { delay(400); refresh(); onPackagesChanged?.invoke() } // debounce bursts (installs of several splits)

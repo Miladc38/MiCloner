@@ -119,7 +119,8 @@ fun HomeDashboard(a: HomeActions) {
     val snoozedUntil by graph.v150.updatesSnoozedUntil.collectAsState()
     val live = records.filter { it.deletedAt == null }
 
-    Box(Modifier.fillMaxSize().background(c.background)) {
+    // v2.3.0 transparent: the app-wide background + bubbles show through (MiClonerRoot paints the background colour)
+    Box(Modifier.fillMaxSize()) {
         // glow (+ aurora) behind the page
         Canvas(Modifier.fillMaxWidth().height(420.dp)) {
             drawCircle(Brush.radialGradient(listOf(ex.glow.copy(alpha = ex.glow.alpha * 2.2f), Color.Transparent), Offset(size.width * 0.2f, 0f), size.width), size.width, Offset(size.width * 0.2f, 0f))

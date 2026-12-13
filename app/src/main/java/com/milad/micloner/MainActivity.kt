@@ -46,6 +46,8 @@ class MiClonerApp : Application(), androidx.work.Configuration.Provider {
 
     lateinit var graph: AppGraph
         private set
+    /** v2.3.0 false only in the :dexrw helper process (no graph there). */
+    val isGraphReady: Boolean get() = this::graph.isInitialized
 
     override fun onCreate() {
         super.onCreate()
@@ -103,7 +105,12 @@ class MainActivity : AppCompatActivity() {
     /** Set as soon as the system hands us the splash for its exit (none is shown e.g. on an in-app relaunch). */
     @Volatile private var exitStarted = false
 
-    override fun onResume() { super.onResume(); com.milad.micloner.core.AppVisibility.resumed++ }
+    override fun onResume() {
+        super.onResume(); com.milad.micloner.core.AppVisibility.resumed++
+        // v2.3.0 clones uninstalled outside Mi Cloner while it was away (missed broadcasts) leave the list
+        val app = application as MiClonerApp
+        if (app.isGraphReady) app.graph.scope.launch { runCatching { com.milad.micloner.core.CloneAutoRemove.reconcile(app.graph, "resume") } }
+    }
     override fun onPause() { com.milad.micloner.core.AppVisibility.resumed--; super.onPause() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -141,7 +148,11 @@ class MainActivity : AppCompatActivity() {
             val contrast by graph.v150.contrast.collectAsStateWithLifecycle()
             val motion by graph.v150.motion.collectAsStateWithLifecycle()
             val font by graph.v150.font.collectAsStateWithLifecycle()
-            val appearance = androidx.compose.runtime.remember(contrast, motion, font) { com.milad.micloner.ui.theme.MiAppearance(contrast, motion, font) }
+            val bubbles by graph.v150.bubbles.collectAsStateWithLifecycle()
+            val bubbleLevel by graph.v150.bubbleLevel.collectAsStateWithLifecycle()
+            val appearance = androidx.compose.runtime.remember(contrast, motion, font, bubbles, bubbleLevel) {
+                com.milad.micloner.ui.theme.MiAppearance(contrast, motion, font, bubbles, bubbleLevel)
+            }
             MiClonerTheme(settings, themeId, myThemes, textScale, layout, appearance) {
                 val dark = LocalMiExtras.current.isDark
                 LaunchedEffect(dark) {

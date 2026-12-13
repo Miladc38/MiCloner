@@ -226,11 +226,13 @@
         </service>
 
         <!-- v1.4.0 #38: home-screen widget with the most recent clones. -->
-        <!-- v1.7.2 #4: retire the home-screen shortcuts of a clone that was uninstalled (exempt implicit broadcast). -->
+        <!-- v1.7.2 #4: retire the home-screen shortcuts of a clone that was uninstalled (exempt implicit broadcast).
+             v2.3.0: and drop a clone uninstalled outside Mi Cloner from its list (CloneAutoRemove). -->
         <receiver
             android:name=".core.PackageRemovedReceiver"
             android:exported="true">
             <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_REMOVED" />
                 <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
                 <data android:scheme="package" />
             </intent-filter>

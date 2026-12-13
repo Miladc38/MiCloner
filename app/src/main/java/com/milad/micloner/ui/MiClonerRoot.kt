@@ -458,10 +458,13 @@ fun MiClonerRoot(
             when (route) {
                 null -> rootHolder.SaveableStateProvider("main") {
                   Box(Modifier.fillMaxSize()) {
+                   // v2.3.0 soft bubbles behind every main screen; inside the haze source so the floating nav blurs them too
+                   Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
+                    com.milad.micloner.ui.components.AmbientBubbles()
                     AnimatedContent(
                         targetState = tab,
                         transitionSpec = { fadeIn(spring(stiffness = 800f)).togetherWith(fadeOut(spring(stiffness = 1600f))) },
-                        modifier = Modifier.fillMaxSize().hazeSource(hazeState),
+                        modifier = Modifier.fillMaxSize(),
                         label = "tabs",
                     ) { t ->
                         tabHolder.SaveableStateProvider(t.name) {
@@ -487,6 +490,7 @@ fun MiClonerRoot(
                             }
                         }
                     }
+                   }
                     AnimatedVisibility(
                         visible = !(selectionMode && (tab == MainTab.APPS || tab == MainTab.CLONES)),
                         modifier = Modifier.align(Alignment.BottomCenter),

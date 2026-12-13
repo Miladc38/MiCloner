@@ -914,7 +914,11 @@ private fun EditorBody(
             val versionState by VersionInfoLoad.rememberState(src, versionRetry)
             VersionSdkSection(opts, { opts = it }, versionState, { versionRetry++ }, installedCloneCode,
                 onUninstallClone = record?.clonePackage?.takeIf { installedCloneCode != null }?.let { cp ->
-                    { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:$cp"))) } }
+                    {
+                        // v2.3.0 uninstalled from here to install an older version: keep the record (not auto-removed)
+                        com.milad.micloner.core.CloneAutoRemove.forgetInstalled(context, cp)
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:$cp"))) }
+                    }
                 })
             } // run
 

@@ -162,6 +162,12 @@ class CloneCoordinator(private val graph: AppGraph) {
 
     val isBusy: Boolean get() = _batch.value?.finished == false
 
+    /** v2.3.0 clone packages a queued / running build or install is working on (never auto-removed mid-way). */
+    fun busyPackages(): Set<String> {
+        val b = _batch.value ?: return emptySet()
+        return b.items.filter { !it.finished }.mapTo(HashSet()) { it.params.clonePackage }
+    }
+
     /** An unfinished queue saved before the process died (resume card). */
     private val _resumable = MutableStateFlow<Int>(0)
     val resumable: StateFlow<Int> = _resumable.asStateFlow()
@@ -584,6 +590,8 @@ class CloneCoordinator(private val graph: AppGraph) {
                         // v1.5.0 #80 build timings (engine steps + install) for Diagnostics
                         BuildTimings.add(ctx, pFinal.clonePackage, pFinal.label, b.timings + ("install" to System.currentTimeMillis() - installStarted), b.cachedAnalysis)
                         saveRecord(pFinal.copy(icon = b.icon, dataHelper = pFinal.dataHelper && b.hasStub))
+                        // v2.3.0 seen installed on this phone: an uninstall from outside Mi Cloner now removes it from the list
+                        CloneAutoRemove.markInstalled(ctx, pFinal.clonePackage)
                         FollowUpPending.applied(ctx, pFinal.clonePackage)
                         setItem(i) { it.copy(phase = JobPhase.DONE, progress = 1f, step = CloneStep.DONE, errorCode = null, errorDetail = null) }
                         val prevOpts = b.previousOptions
@@ -782,7 +790,9 @@ class CloneCoordinator(private val graph: AppGraph) {
      */
     suspend fun rekey(record: CloneRecord): Boolean {
         val p = paramsFor(record) ?: return false
-        if (isInstalledNow(record.clonePackage) && !graph.uninstallClone(record.clonePackage)) return false
+        // v2.3.0 Mi Cloner uninstalls it on purpose to rebuild: the record must survive that uninstall
+        CloneAutoRemove.forgetInstalled(graph.context, record.clonePackage)
+        if (isInstalledNow(record.clonePackage) && !graph.uninstallClone(record.clonePackage)) { CloneAutoRemove.markInstalled(graph.context, record.clonePackage); return false }
         var waited = 0
         while (isInstalledNow(record.clonePackage) && waited < 30_000) { kotlinx.coroutines.delay(300); waited += 300 }
         if (isInstalledNow(record.clonePackage)) return false

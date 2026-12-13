@@ -14,7 +14,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.platform.LocalContext
@@ -277,12 +276,9 @@ fun CloneProgressScreen(onClose: () -> Unit) {
         } else {
             LtrText(p.clonePackage)
         }
-        if (building) {
-            // v2.2.1: the stage chip is gone (the stage list below says the same, without the overlapping cross-fade)
-            Spacer(Modifier.height(16.dp))
-            BuildStats(state, shownProgress)
-        }
-        Spacer(Modifier.height(if (building) 16.dp else 28.dp))
+        // v2.3.0 the progress / speed / time-left card is gone: the wavy ring around the twin shows progress, the stage
+        // list below shows where the build is (time left stays in the notification)
+        Spacer(Modifier.height(24.dp))
 
         if (failed) {
             ErrorCard(state.errorCode, state.errorDetail, state.needBytes, state.freeBytes)
@@ -383,67 +379,6 @@ internal fun rememberShownProgress(job: CloneJobState): MutableFloatState {
         }
     }
     return shown
-}
-
-/** v2.2.0 progress · speed · time left, refreshed once a second (time left smoothed so it doesn't jump around). */
-@Composable
-private fun BuildStats(job: CloneJobState, shown: MutableFloatState) {
-    val c = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val latest by rememberUpdatedState(job)
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var eta by remember(job.startedAt) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(job.startedAt) {
-        while (true) {
-            now = System.currentTimeMillis()
-            val raw = BuildProgress.etaMs(latest, now)
-            eta = when {
-                raw == null -> null
-                eta == null -> raw
-                else -> ((eta!! - 1000L).coerceAtLeast(0L) * 0.65 + raw * 0.35).toLong()
-            }
-            delay(1000)
-        }
-    }
-    val speed = BuildProgress.bytesPerSecond(job, now)
-    Surface(color = c.surfaceContainerLow.copy(alpha = 0.82f), shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(vertical = 14.dp, horizontal = 8.dp)) {
-            Stat(stringResource(R.string.stat_progress), Modifier.weight(1f)) {
-                // reads the eased bar value in its own scope: only this text recomposes per frame
-                val pct = (shown.floatValue * 100f).toInt().coerceIn(0, 100)
-                Text(stringResource(R.string.notif_progress_sub, pct),
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1)
-            }
-            StatDivider()
-            Stat(stringResource(R.string.stat_speed), Modifier.weight(1f)) {
-                Text(
-                    speed?.let { stringResource(R.string.speed_per_second, BuildProgress.size(context, it)) }
-                        ?: if (job.bytesTotal > 0) BuildProgress.size(context, job.bytesTotal) else "—",
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1,
-                )
-            }
-            StatDivider()
-            Stat(stringResource(R.string.stat_left), Modifier.weight(1f)) {
-                AnimatedContent(targetState = BuildProgress.etaText(context, eta) ?: "…", transitionSpec = { fadeIn(tween(250)).togetherWith(fadeOut(tween(150))) }, label = "eta") { t ->
-                    Text(t, style = MaterialTheme.typography.titleSmall, maxLines = 2, textAlign = TextAlign.Center)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Stat(label: String, modifier: Modifier, value: @Composable () -> Unit) {
-    Column(modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        value()
-        Spacer(Modifier.height(2.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-    }
-}
-
-@Composable
-private fun StatDivider() {
-    Box(Modifier.padding(vertical = 4.dp).width(1.dp).height(34.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)))
 }
 
 @Composable

@@ -132,7 +132,7 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
         label = "settingsPage",
     ) { pg ->
     Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(0f to glow, 0.35f to c.background))
+        Modifier.fillMaxSize().background(Brush.verticalGradient(0f to glow, 0.35f to androidx.compose.ui.graphics.Color.Transparent)) // v2.3.0 bubbles show through
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(bottom = com.milad.micloner.ui.components.navClearance()),
         verticalArrangement = Arrangement.spacedBy(com.milad.micloner.ui.theme.LocalMiLayout.current.sp(14.dp)),
@@ -156,6 +156,8 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
                     LayoutStyleCard()
                     // v2.1.0: contrast, motion, font — next to text size
                     ReadabilityCard()
+                    // v2.3.0 soft bubbles behind every screen
+                    BubblesCard()
                     TextSizeCard()
                     LauncherIconCard()
                     StartPageCard()

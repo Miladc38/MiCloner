@@ -7,8 +7,8 @@ import com.milad.micloner.engine.CloneStage
 import com.milad.micloner.engine.ProgressPlan
 
 /**
- * v2.2.0 human words for a running build (progress screen + notification): the stage, "APK 2 of 5", time left,
- * size and throughput. All numbers come from the job state; nothing here touches the disk.
+ * v2.2.0 human words for a running build (progress screen + notification): the stage, "APK 2 of 5", time left
+ * and sizes. All numbers come from the job state; nothing here touches the disk.
  */
 object BuildProgress {
 
@@ -44,16 +44,6 @@ object BuildProgress {
         ms < 15_000L -> context.getString(R.string.eta_seconds)
         ms < 60_000L -> context.getString(R.string.eta_under_minute)
         else -> context.getString(R.string.eta_minutes, digits(((ms + 30_000L) / 60_000L).toInt()))
-    }
-
-    /** Input bytes processed per second so far (the bar is byte-weighted), or null early on. */
-    fun bytesPerSecond(job: CloneJobState, now: Long = System.currentTimeMillis()): Long? {
-        val elapsed = now - job.startedAt
-        if (job.bytesTotal <= 0L || job.startedAt <= 0L || elapsed < 2_000L || job.progress < 0.03f) return null
-        if (job.phase != JobPhase.BUILDING) return null
-        // the engine part is 0…0.8 of the job; its share of the bytes
-        val done = job.bytesTotal * (job.progress / 0.8f).coerceIn(0f, 1f)
-        return (done * 1000f / elapsed).toLong().takeIf { it > 0 }
     }
 
     /** v2.2.1 "71 MB" as one isolated unit, so it can't flip the order of a Persian sentence around it. */

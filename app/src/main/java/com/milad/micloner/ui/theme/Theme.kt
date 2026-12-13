@@ -204,6 +204,10 @@ data class MiAppearance(
     val contrast: String = "system",
     val motion: String = "expressive",
     val font: String = "vazirmatn",
+    /** v2.3.0 soft background bubbles behind the main screens. */
+    val bubbles: Boolean = true,
+    /** v2.3.0 bubble visibility: "normal" or "low". */
+    val bubbleLevel: String = "normal",
 )
 
 val LocalMiAppearance = staticCompositionLocalOf { MiAppearance() }

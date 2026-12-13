@@ -61,6 +61,7 @@ import com.milad.micloner.data.AppSettings
 import com.milad.micloner.data.ThemeMode
 import com.milad.micloner.ui.LocalGraph
 import com.milad.micloner.ui.components.SectionCard
+import com.milad.micloner.ui.theme.LocalMiAppearance
 import com.milad.micloner.ui.theme.LocalMiContrast
 import com.milad.micloner.ui.theme.LocalMiExtras
 import com.milad.micloner.ui.theme.LocalMiLayout
@@ -250,6 +251,30 @@ fun ReadabilityCard() {
     }
 }
 
+/** v2.3.0 Settings → Appearance: the soft drifting bubbles behind every screen (on/off, and how visible). */
+@Composable
+fun BubblesCard() {
+    val graph = LocalGraph.current
+    val c = MaterialTheme.colorScheme
+    val on by graph.v150.bubbles.collectAsState()
+    val level by graph.v150.bubbleLevel.collectAsState()
+    SectionCard(stringResource(R.string.bub_title), icon = R.drawable.ms_bubble_chart) {
+        com.milad.micloner.ui.components.SwitchRow(
+            title = stringResource(R.string.bub_switch),
+            subtitle = stringResource(R.string.bub_desc),
+            checked = on,
+            onChange = { graph.v150.setBubbles(it) },
+        )
+        if (on) {
+            OptionRow(R.drawable.ms_contrast, stringResource(R.string.bub_level), level,
+                listOf("low" to R.string.bub_level_low, "normal" to R.string.bub_level_normal)) { graph.v150.setBubbleLevel(it) }
+        }
+        if (on && LocalMiAppearance.current.motion == "standard") {
+            Text(stringResource(R.string.bub_calm_hint), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 private fun OptionRow(icon: Int, title: String, value: String, options: List<Pair<String, Int>>, onPick: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
@@ -293,7 +318,7 @@ fun ResetAppearanceRow() {
                 ask = false
                 val v = graph.v150
                 v.setTheme("ayineh"); v.setTextScale(1f); v.setAppsLayout("grid"); v.setDensity("comfortable"); v.setCorners("round"); v.setCards("tonal")
-                v.setContrast("system"); v.setMotion("expressive"); v.setFont("vazirmatn")
+                v.setContrast("system"); v.setMotion("expressive"); v.setFont("vazirmatn"); v.setBubbles(true); v.setBubbleLevel("normal")
                 scope.launch { graph.settings.setTheme(ThemeMode.SYSTEM); graph.settings.setAmoled(false); graph.settings.setDynamic(false) }
             }) { Text(stringResource(R.string.ap_reset_ok)) }
         },

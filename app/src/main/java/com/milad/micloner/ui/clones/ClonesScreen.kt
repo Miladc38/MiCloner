@@ -236,7 +236,7 @@ fun ClonesScreen(onPickApp: () -> Unit, onSelectionMode: (Boolean) -> Unit = {})
     Box(Modifier.fillMaxSize()) {
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
         columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(com.milad.micloner.ui.theme.LocalMiLayout.current.gridCell),
-        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(0f to glow, 0.35f to c.background)),
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(0f to glow, 0.35f to Color.Transparent)), // v2.3.0 bubbles show through
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = com.milad.micloner.ui.components.navClearance()),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

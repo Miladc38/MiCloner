@@ -1951,11 +1951,7 @@
     <string name="eta_seconds">چند ثانیه مانده</string>
     <string name="eta_under_minute">کمتر از یک دقیقه مانده</string>
     <string name="eta_minutes">حدود %1$s دقیقه مانده</string>
-    <string name="stat_progress">پیشرفت</string>
     <string name="stat_size">حجم</string>
-    <string name="stat_speed">سرعت</string>
-    <string name="stat_left">مانده</string>
-    <string name="speed_per_second">\u2068%1$s\u2069/ثانیه</string>
     <string name="progress_hide">ادامه در پس‌زمینه</string>
     <string name="cancel_build_title">ساخت متوقف شود؟</string>
     <string name="cancel_build_body">کلون «\u2068%1$s\u2069» هنوز کامل نشده. هرچه تا اینجا نوشته شده پاک می‌شود.</string>
@@ -1996,4 +1992,14 @@
     <string name="wn_221_3">متن‌های فارسیِ آمیخته با عدد و کلمهٔ لاتین (سرعت، «APK ۲ از ۳»، حجم‌ها، نام برنامه‌ها) حالا در صفحهٔ ساخت، اعلان، کارت کلون‌ها و باز کردن فایل به ترتیب درست خوانده می‌شوند.</string>
     <string name="wn_221_4">عیب‌یابی: خطاهای واقعی در اول گزارش آمده‌اند، شلوغیِ سیستم پنهان شده و «آزاد کردن فضا» دیگر به ساختی که در جریان است دست نمی‌زند.</string>
     <string name="wn_221_5">از این نسخه به بعد، فایل‌های منتشرشده با یک کلید ثابت امضا می‌شوند تا نسخه‌های بعدی مثل یک به‌روزرسانی معمولی روی همین نسخه نصب شوند.</string>
+    <string name="bub_title">حباب‌های پس‌زمینه</string>
+    <string name="bub_switch">حباب‌های پس‌زمینه</string>
+    <string name="bub_desc">دایره‌های بزرگ و نرم با رنگ‌های پوستهٔ شما آرام پشت همهٔ صفحه‌ها شناورند.</string>
+    <string name="bub_level">میزان دیده شدن</string>
+    <string name="bub_level_low">کم</string>
+    <string name="bub_level_normal">معمولی</string>
+    <string name="bub_calm_hint">با حرکت آرام (یا «حذف پویانمایی‌ها»ی اندروید) حباب‌ها ثابت می‌مانند.</string>
+    <string name="wn_230_1">کادر آمار ساخت حذف شد؛ حلقهٔ دور قرینه و فهرست مرحله‌ها پیشرفت را نشان می‌دهند.</string>
+    <string name="wn_230_2">قرینه‌هایی که بیرون از برنامه حذف نصب شوند (تنظیمات گوشی، لانچر) خودکار از فهرست پاک می‌شوند.</string>
+    <string name="wn_230_3">پس‌زمینهٔ حباب‌های نرم و آرام در همهٔ صفحه‌ها، با رنگ‌های پوستهٔ شما (قابل خاموش کردن از تنظیمات &gt; ظاهر).</string>
 </resources>

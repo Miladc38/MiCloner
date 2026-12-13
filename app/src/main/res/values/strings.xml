@@ -1954,11 +1954,7 @@
     <string name="eta_seconds">a few seconds left</string>
     <string name="eta_under_minute">under a minute left</string>
     <string name="eta_minutes">about %1$s min left</string>
-    <string name="stat_progress">Progress</string>
     <string name="stat_size">Size</string>
-    <string name="stat_speed">Speed</string>
-    <string name="stat_left">Left</string>
-    <string name="speed_per_second">\u2068%1$s\u2069/s</string>
     <string name="progress_hide">Keep in background</string>
     <string name="cancel_build_title">Stop building?</string>
     <string name="cancel_build_body">The clone of “\u2068%1$s\u2069” isn’t finished yet. Everything written so far will be removed.</string>
@@ -1999,4 +1995,14 @@
     <string name="wn_221_3">Persian text that mixes numbers and Latin words (speed, “APK 2 of 3”, sizes, app names) now reads in the right order on the building screen, notification, Clones card and file import.</string>
     <string name="wn_221_4">Diagnostics: real errors are listed first in a shared report, framework noise is hidden, and “Free up space” no longer touches a build that is running.</string>
     <string name="wn_221_5">From this version on, release APKs are signed with one fixed key, so later versions install over it as normal updates.</string>
+    <string name="bub_title">Background bubbles</string>
+    <string name="bub_switch">Background bubbles</string>
+    <string name="bub_desc">Large, soft circles drift slowly behind every screen, in your theme’s colours.</string>
+    <string name="bub_level">Visibility</string>
+    <string name="bub_level_low">Low</string>
+    <string name="bub_level_normal">Normal</string>
+    <string name="bub_calm_hint">With calm motion (or Android’s “Remove animations”) the bubbles stay still.</string>
+    <string name="wn_230_1">The stats card on the building screen is gone; the ring around the clone and the stage list show the progress.</string>
+    <string name="wn_230_2">Clones you uninstall outside Mi Cloner (system settings, the launcher) are removed from the list automatically.</string>
+    <string name="wn_230_3">Soft, calm bubbles behind every screen, in your theme’s colours (can be turned off in Settings → Appearance).</string>
 </resources>
