@@ -35,8 +35,8 @@ android {
         applicationId = "com.milad.micloner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "2.3.2"
+        versionCode = 45
+        versionName = "2.3.3"
     }
     androidResources { localeFilters += listOf("fa", "en") }
     signingConfigs {
