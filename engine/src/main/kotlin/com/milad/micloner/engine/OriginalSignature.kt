@@ -91,44 +91,45 @@ object OriginalSignature {
     private const val MAGIC = "APK Sig Block 42"
     private val SCHEME_IDS = setOf(0x7109871a, 0xf05368c0.toInt(), 0x1b93ad61) // v2, v3, v3.1
 
-    private fun viaSigningBlock(apk: File): List<ByteArray> = runCatching {
-        RandomAccessFile(apk, "r").use { raf ->
-            val len = raf.length()
-            val cdOffset = centralDirOffset(raf, len) ?: return emptyList()
-            if (cdOffset < 32 || cdOffset > len) return emptyList()
+    private fun viaSigningBlock(apk: File): List<ByteArray> =
+        try { RandomAccessFile(apk, "r").use { raf -> parseSigningBlock(raf) } } catch (t: Throwable) { emptyList() }
 
-            // Footer of the signing block: [uint64 blockSize][16-byte magic] ends exactly at cdOffset.
-            val footer = readAt(raf, cdOffset - 24, 24) ?: return emptyList()
-            val fb = le(footer)
-            val blockSize = fb.getLong(0)
-            val magic = String(footer, 8, 16, Charsets.US_ASCII)
-            if (magic != MAGIC) return emptyList()
-            if (blockSize < 24 || blockSize > 64L * 1024 * 1024) return emptyList()
-            val blockStart = cdOffset - 8 - blockSize
-            if (blockStart < 0) return emptyList()
+    private fun parseSigningBlock(raf: RandomAccessFile): List<ByteArray> {
+        val len = raf.length()
+        val cdOffset = centralDirOffset(raf, len) ?: return emptyList()
+        if (cdOffset < 32 || cdOffset > len) return emptyList()
 
-            val block = readAt(raf, blockStart, (8 + blockSize).toInt()) ?: return emptyList()
-            val buf = le(block)
+        // Footer of the signing block: [uint64 blockSize][16-byte magic] ends exactly at cdOffset.
+        val footer = readAt(raf, cdOffset - 24, 24) ?: return emptyList()
+        val fb = le(footer)
+        val blockSize = fb.getLong(0)
+        val magic = String(footer, 8, 16, Charsets.US_ASCII)
+        if (magic != MAGIC) return emptyList()
+        if (blockSize < 24 || blockSize > 64L * 1024 * 1024) return emptyList()
+        val blockStart = cdOffset - 8 - blockSize
+        if (blockStart < 0) return emptyList()
 
-            val certs = LinkedHashMap<String, ByteArray>()
-            var pos = 8 // skip the leading uint64 size
-            val end = block.size - 24 // stop before trailing [uint64 size][16 magic]
-            while (pos + 12 <= end) {
-                val pairLen = buf.getLong(pos)
-                if (pairLen < 4 || pos + 8 + pairLen > block.size) break
-                val id = buf.getInt(pos + 8)
-                if (id in SCHEME_IDS) {
-                    runCatching {
-                        for (c in signersCerts(buf, pos + 12, (pairLen - 4).toInt())) {
-                            certs.putIfAbsent(Base64.getEncoder().encodeToString(c), c)
-                        }
+        val block = readAt(raf, blockStart, (8 + blockSize).toInt()) ?: return emptyList()
+        val buf = le(block)
+
+        val certs = LinkedHashMap<String, ByteArray>()
+        var pos = 8 // skip the leading uint64 size
+        val end = block.size - 24 // stop before trailing [uint64 size][16 magic]
+        while (pos + 12 <= end) {
+            val pairLen = buf.getLong(pos)
+            if (pairLen < 4 || pos + 8 + pairLen > block.size) break
+            val id = buf.getInt(pos + 8)
+            if (id in SCHEME_IDS) {
+                runCatching {
+                    for (c in signersCerts(buf, pos + 12, (pairLen - 4).toInt())) {
+                        certs.putIfAbsent(Base64.getEncoder().encodeToString(c), c)
                     }
                 }
-                pos += (8 + pairLen).toInt()
             }
-            certs.values.toList()
+            pos += (8 + pairLen).toInt()
         }
-    }.getOrDefault(emptyList())
+        return certs.values.toList()
+    }
 
     /** value = length-prefixed sequence of signers; each signer -> signed-data -> (digests)(certificates). */
     private fun signersCerts(buf: ByteBuffer, valueStart: Int, valueLen: Int): List<ByteArray> {
