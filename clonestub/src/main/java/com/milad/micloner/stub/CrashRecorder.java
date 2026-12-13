@@ -84,7 +84,10 @@ final class CrashRecorder implements Thread.UncaughtExceptionHandler {
         pw.println("process: " + Application.getProcessName());
         pw.println("thread: " + t.getName());
         e.printStackTrace(pw);
+        // v2.3.4: attach the clone timeline + environment snapshot, so a crash says WHERE and in WHAT environment it hit.
+        try { pw.println(); pw.println(Breadcrumbs.dump()); } catch (Throwable ignored) { }
         pw.flush();
+        Breadcrumbs.markCrashWritten();
         String s = sw.toString();
         if (s.length() > 64 * 1024) s = s.substring(0, 64 * 1024) + "\n…(truncated)";
         File f = new File(dir, System.currentTimeMillis() + ".txt");
