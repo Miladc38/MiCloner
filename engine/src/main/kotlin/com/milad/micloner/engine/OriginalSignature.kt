@@ -21,7 +21,7 @@ import java.util.zip.ZipFile
  * stripped v1 block, a rotation proof it dislikes. But we never needed a trust decision, only the certificate BYTES. So:
  *
  *   1. apksig verify, from the app's own minSdk down a few floors (fast path, keeps the old behaviour when it works).
- *   2. v1 / JAR scheme — parse every `META-INF/*.(RSA|DSA|EC)` PKCS#7 block with the JDK's [CertificateFactory]
+ *   2. v1 / JAR scheme — parse every signature file under META-INF (.RSA / .DSA / .EC) PKCS#7 block with CertificateFactory
  *      (no verification, just the embedded X.509 certs).
  *   3. v2 / v3 / v3.1 scheme — walk the APK Signing Block directly (pure byte parsing, no integrity check) and lift the
  *      signer certificate DER out of each signer's signed-data.
