@@ -1974,9 +1974,12 @@
     <string name="busy_body">Starting this one stops the build of “%1$s”.</string>
     <string name="busy_replace">Stop it and start</string>
     <string name="wn_220_1">A new building screen: soft light drifts behind the twin while it’s made (it rests when you turn off animations or choose calm motion).</string>
-    <string name="wn_220_2">Big apps and games never look stuck: progress follows the real size of every APK, each stage is named (reading, manifest, resources, code, writing, signing, installing), with size, speed and time left.</string>
+    <string name="wn_220_2">Big apps and games never look stuck: progress follows the real size of every APK, each stage is named (reading, manifest, resources, code, writing, signing, installing), with size, speed and time left. Opening a big APK or bundle from a file shows its progress too.</string>
     <string name="wn_220_3">The build keeps going in the background with its stage in the notification, and the screen stays on while you watch. “Cancel” now asks first, and a stopped or failed build leaves nothing behind.</string>
     <string name="wn_220_4">Clear messages before trouble: Mi Cloner checks free space up front (and says how much is needed), and tells you when the phone ran out of memory or storage instead of a generic error.</string>
     <string name="wn_220_5">Safer clone sets: two versions mixed together, a split from another app or the same split twice are caught before building; bundles with many splits are read faster.</string>
     <string name="wn_220_6">Starting a clone while another is being built now asks first instead of quietly stopping the running one.</string>
+    <string name="import_reading">Opening the file…</string>
+    <string name="import_progress">%1$s of %2$s</string>
+    <string name="import_space">Not enough free storage to open this file (needs about %1$s).</string>
 </resources>

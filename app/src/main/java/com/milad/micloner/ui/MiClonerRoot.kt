@@ -88,6 +88,8 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -119,23 +121,59 @@ sealed interface Route {
     data object Diagnostics : Route
 }
 
-/** Copies a picked/opened .apk into cache and parses it. */
-suspend fun importApk(context: Context, uri: Uri): Result<EditorSource.ApkFile> = withContext(Dispatchers.IO) {
+/**
+ * Copies a picked/opened .apk into cache and parses it.
+ * v2.2.0: streamed in 256 KB chunks with [onProgress] (copied, total or -1) so a 1 GB bundle shows progress instead of
+ * a frozen screen; checks free space first when the size is known; removes the partial copy on failure / cancel.
+ */
+suspend fun importApk(context: Context, uri: Uri, onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<EditorSource.ApkFile> = withContext(Dispatchers.IO) {
+    val dir = File(context.cacheDir, "picked").apply { mkdirs() }
+    val stamp = System.currentTimeMillis()
+    val f = File(dir, "picked_$stamp.apk")
+    val bundleDir = File(dir, "bundle_$stamp")
     runCatching {
-        val dir = File(context.cacheDir, "picked").apply { mkdirs() }
-        dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3_600_000) it.delete() }
-        val stamp = System.currentTimeMillis()
-        val f = File(dir, "picked_$stamp.apk")
-        context.contentResolver.openInputStream(uri)!!.use { input -> f.outputStream().use { input.copyTo(it) } }
+        dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3_600_000) it.deleteRecursively() }
+        val total = runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
+            }
+        }.getOrNull() ?: -1L
+        if (total > 0) {
+            // the copy + (for a bundle) its extracted APKs
+            val free = runCatching { android.os.StatFs(dir.path).availableBytes }.getOrDefault(0L)
+            val need = total * 2 + 32L * 1024 * 1024
+            if (free in 1 until need) throw IllegalArgumentException("space:$need")
+        }
+        onProgress(0L, total)
+        context.contentResolver.openInputStream(uri)!!.use { input ->
+            f.outputStream().buffered(256 * 1024).use { out ->
+                val buf = ByteArray(256 * 1024)
+                var copied = 0L
+                var lastReport = 0L
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    copied += n
+                    val now = System.nanoTime()
+                    if (now - lastReport > 80_000_000L) { lastReport = now; onProgress(copied, total) }
+                }
+                onProgress(copied, total)
+            }
+        }
         // v1.3.1 S5: .apk or a split bundle (.apks / .xapk / .apkm); ABI splits this phone can't run are left out
         val opened = try {
-            com.milad.micloner.engine.BundleReader.open(f, File(dir, "bundle_$stamp"), android.os.Build.SUPPORTED_ABIS.toList(), android.os.Build.VERSION.SDK_INT)
+            com.milad.micloner.engine.BundleReader.open(f, bundleDir, android.os.Build.SUPPORTED_ABIS.toList(), android.os.Build.VERSION.SDK_INT)
         } catch (e: com.milad.micloner.engine.BundleReader.BundleException) {
             throw IllegalArgumentException(if (e.reason == "not_zip") "not_zip" else "bundle")
         }
         val info = ApkReader.read(opened.base)
         require(!info.isSplit) { "split" }
         EditorSource.ApkFile(opened.base, info, opened.splits, f.takeIf { opened.base != f })
+    }.onFailure {
+        runCatching { f.delete(); bundleDir.deleteRecursively() }
+        if (com.milad.micloner.engine.CloneErrors.isNoSpace(it)) return@withContext Result.failure<EditorSource.ApkFile>(IllegalArgumentException("space:0"))
     }
 }
 
@@ -175,14 +213,33 @@ fun MiClonerRoot(
     val records by graph.clones.clones.collectAsState(emptyList())
     val outdated by graph.updates.outdated.collectAsState()
 
-    fun openApk(uri: Uri) = scope.launch {
-        importApk(context, uri)
-            .onSuccess { stack.add(Route.Editor(it)) }
-            .onFailure {
-                val msg = when (it.message) { "split" -> R.string.apk_split_only; "not_zip" -> R.string.apk_not_zip; "bundle" -> R.string.apk_bundle_bad; else -> R.string.apk_read_failed }
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-            }
+    // v2.2.0: copying a big picked file shows its progress (bytes copied / total) in a small dialog
+    var importing by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var importJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun openApk(uri: Uri) {
+        importJob?.cancel()
+        importJob = scope.launch {
+            importing = 0L to -1L
+            try {
+                importApk(context, uri) { done, total -> importing = done to total }
+                    .onSuccess { stack.add(Route.Editor(it)) }
+                    .onFailure {
+                        if (it is kotlinx.coroutines.CancellationException) return@onFailure
+                        val m = it.message.orEmpty()
+                        if (m.startsWith("space:")) {
+                            val need = m.substringAfter("space:").toLongOrNull() ?: 0L
+                            Toast.makeText(context,
+                                if (need > 0) context.getString(R.string.import_space, android.text.format.Formatter.formatShortFileSize(context, need))
+                                else context.getString(R.string.err_storage_generic), Toast.LENGTH_LONG).show()
+                        } else {
+                            val msg = when (m) { "split" -> R.string.apk_split_only; "not_zip" -> R.string.apk_not_zip; "bundle" -> R.string.apk_bundle_bad; else -> R.string.apk_read_failed }
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+            } finally { importing = null }
+        }
     }
+    importing?.let { (done, total) -> ImportDialog(done, total, onCancel = { importJob?.cancel(); importing = null }) }
 
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { openApk(it) } }
     LaunchedEffect(incomingApk) { incomingApk?.let { openApk(it); onIncomingConsumed() } }
@@ -563,4 +620,37 @@ private fun FloatingNav(
         }
     }
     Spacer(Modifier.height(0.dp))
+}
+
+/** v2.2.0 progress while a picked APK / bundle is copied in and opened (big games are hundreds of MB). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ImportDialog(done: Long, total: Long, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    val c = MaterialTheme.colorScheme
+    // brief imports never flash a dialog
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(350); visible = true }
+    if (!visible) return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = {},
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        icon = {
+            if (total > 0) {
+                val p by androidx.compose.animation.core.animateFloatAsState((done.toFloat() / total).coerceIn(0f, 1f), label = "imp")
+                androidx.compose.material3.CircularWavyProgressIndicator(progress = { p }, modifier = Modifier.size(56.dp))
+            } else androidx.compose.material3.CircularWavyProgressIndicator(modifier = Modifier.size(56.dp))
+        },
+        title = { Text(stringResource(R.string.import_reading)) },
+        text = {
+            Text(
+                if (total > 0) stringResource(R.string.import_progress,
+                    android.text.format.Formatter.formatShortFileSize(context, done), android.text.format.Formatter.formatShortFileSize(context, total))
+                else android.text.format.Formatter.formatShortFileSize(context, done),
+                color = c.onSurfaceVariant,
+            )
+        },
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+    )
 }

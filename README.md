@@ -77,6 +77,7 @@ Mi Cloner takes an installed app (or an APK / app bundle file), repackages it un
 - **Clear failures:** free space is checked before building (it says how much is needed and how much is free, with a shortcut to storage settings); running out of memory or storage gets its own message instead of a generic error.
 - **Safer sets:** two base APKs, a split from another app or the same split twice are refused up front with a clear message; each APK of a set is read once (bundles with many splits start faster).
 - Starting a clone while another one is being built asks first instead of silently stopping it.
+- **Opening a big APK or bundle from a file** shows a progress dialog (copied / total, cancellable), checks free space first and removes the partial copy if it fails.
 
 ### New in 2.1.0
 - **Look & mode** card at the top of Settings → Appearance: the current theme drawn as two live phones (light and dark) with its palette; tap a phone to switch mode. Pure black and wallpaper colours live right under it.
