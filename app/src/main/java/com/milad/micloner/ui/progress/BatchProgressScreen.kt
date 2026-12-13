@@ -1,6 +1,14 @@
 package com.milad.micloner.ui.progress
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import com.milad.micloner.core.BuildProgress
+import com.milad.micloner.ui.components.BackdropMood
+import com.milad.micloner.ui.components.BuildBackdrop
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -82,9 +90,20 @@ fun BatchProgressScreen(b: BatchState, onClose: () -> Unit) {
     val list = rememberLazyListState()
     LaunchedEffect(b.current) { if (!b.finished) runCatching { list.animateScrollToItem(b.current) } }
     val waiting = b.items.getOrNull(b.current)?.phase == JobPhase.WAITING_USER
+    var askStop by remember { mutableStateOf(false) }
+    KeepScreenOn(!b.finished)
 
+    Box(Modifier.fillMaxSize().background(c.background)) {
+    BuildBackdrop(
+        when {
+            b.finished && b.failedCount == 0 -> BackdropMood.DONE
+            b.finished -> BackdropMood.FAILED
+            waiting -> BackdropMood.IDLE
+            else -> BackdropMood.WORKING
+        },
+    )
     Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(0f to glow, 0.5f to c.background))
+        Modifier.fillMaxSize().background(Brush.verticalGradient(0f to glow.copy(alpha = glow.alpha * 0.6f), 0.35f to Color.Transparent))
             .statusBarsPadding().navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -161,9 +180,20 @@ fun BatchProgressScreen(b: BatchState, onClose: () -> Unit) {
                 ) { Text(stringResource(R.string.done)) }
             } else {
                 TextButton(onClick = onClose) { Text(stringResource(R.string.batch_background)) }
-                OutlinedButton(onClick = { graph.coordinator.cancel(); onClose() }, shape = CircleShape) { Text(stringResource(R.string.batch_stop)) }
+                OutlinedButton(onClick = { askStop = true }, shape = CircleShape) { Text(stringResource(R.string.batch_stop)) }
             }
         }
+    }
+    }
+    if (askStop && !b.finished) {
+        AlertDialog(
+            onDismissRequest = { askStop = false },
+            icon = { Icon(painterResource(R.drawable.ms_warning), null) },
+            title = { Text(stringResource(R.string.cancel_build_title)) },
+            text = { Text(stringResource(R.string.cancel_build_body, b.items.getOrNull(b.current)?.params?.label.orEmpty())) },
+            confirmButton = { TextButton(onClick = { askStop = false; graph.coordinator.cancel(); onClose() }) { Text(stringResource(R.string.cancel_build_stop), color = c.error) } },
+            dismissButton = { Button(onClick = { askStop = false }, shape = CircleShape) { Text(stringResource(R.string.cancel_build_keep)) } },
+        )
     }
 }
 
@@ -183,7 +213,6 @@ private fun ItemIcon(item: CloneJobState, size: androidx.compose.ui.unit.Dp) {
 private fun ItemRow(item: CloneJobState, active: Boolean, shape: RoundedCornerShape) {
     val c = MaterialTheme.colorScheme
     val bg by animateColorAsState(if (active) c.secondaryContainer else c.surfaceContainerLow, spring(stiffness = 600f), label = "bg")
-    val progress by animateFloatAsState(item.progress, spring(stiffness = 200f), label = "p")
     Surface(color = bg, shape = shape, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             ItemIcon(item, 40.dp)
@@ -193,7 +222,15 @@ private fun ItemRow(item: CloneJobState, active: Boolean, shape: RoundedCornerSh
                 Spacer(Modifier.height(4.dp))
                 when (item.phase) {
                     JobPhase.BUILDING, JobPhase.INSTALLING, JobPhase.WAITING_USER -> {
-                        LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp), color = c.primary, trackColor = c.primary.copy(alpha = 0.14f))
+                        // v2.2.0 eased through long stages + the stage in words
+                        val shown = rememberShownProgress(item)
+                        LinearWavyProgressIndicator(progress = { shown.floatValue }, modifier = Modifier.fillMaxWidth().height(8.dp), color = c.primary, trackColor = c.primary.copy(alpha = 0.14f))
+                        Spacer(Modifier.height(4.dp))
+                        val ctx = LocalContext.current
+                        Text(
+                            listOfNotNull(stringResource(BuildProgress.stageRes(item)), BuildProgress.apkOf(ctx, item)).joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     else -> Text(
                         stringResource(
@@ -216,7 +253,7 @@ private fun ItemRow(item: CloneJobState, active: Boolean, shape: RoundedCornerSh
                     }
                     JobPhase.FAILED -> Icon(painterResource(R.drawable.ms_warning), null, tint = c.error)
                     JobPhase.QUEUED -> Text(digits((item.params.index)), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-                    else -> Text("${digits((item.progress * 100).toInt())}٪", style = MaterialTheme.typography.labelSmall, color = c.primary)
+                    else -> Text(stringResource(R.string.notif_progress_sub, (item.progress * 100).toInt().coerceIn(0, 100)), style = MaterialTheme.typography.labelSmall, color = c.primary)
                 }
             }
         }

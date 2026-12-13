@@ -92,6 +92,19 @@ data class CloneJobState(
     val errorDetail: String? = null,
     /** v1.7.7 what "Remove ads" / "Allow screenshots" did in this build (null = not asked for). */
     val code: CodePatchResult? = null,
+    /** v2.2.0 fine stage (null = not started / installing), where it ends, and which APK of the set (1-based). */
+    val stage: com.milad.micloner.engine.CloneStage? = null,
+    val until: Float = 0f,
+    val apk: Int = 0,
+    val apkCount: Int = 0,
+    /** v2.2.0 wall-clock of the build start and of the last progress update (ETA, throughput, smooth creep). */
+    val startedAt: Long = 0L,
+    val progressAt: Long = 0L,
+    /** v2.2.0 total size of the source APKs. */
+    val bytesTotal: Long = 0L,
+    /** v2.2.0 not enough storage: bytes needed / free (0 = unknown). */
+    val needBytes: Long = 0L,
+    val freeBytes: Long = 0L,
 ) {
     val finished get() = phase == JobPhase.DONE || phase == JobPhase.FAILED
 }
@@ -175,15 +188,24 @@ class CloneCoordinator(private val graph: AppGraph) {
             withContext(Dispatchers.IO) { persist(kind, list) }
             for (i in list.indices) {
                 _batch.update { it?.copy(current = i) }
-                setItem(i) { it.copy(phase = JobPhase.BUILDING) }
+                val now = System.currentTimeMillis()
+                val bytes = withContext(Dispatchers.IO) { list[i].sourceApks.sumOf { runCatching { it.length() }.getOrDefault(0L) } }
+                setItem(i) { it.copy(phase = JobPhase.BUILDING, startedAt = now, progressAt = now, bytesTotal = bytes) }
                 try {
                     run(i, list[i])
                 } catch (c: CancellationException) {
                     throw c
-                } catch (t: Throwable) {
-                    setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = "engine_io", errorDetail = t.message) }
                 } catch (oom: OutOfMemoryError) {
-                    setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = "engine_io", errorDetail = "out of memory") }
+                    // v2.2.0: was unreachable behind `catch (t: Throwable)`; now its own, actionable message
+                    DiagnosticsLog.event(graph.context, "build", "${list[i].clonePackage}: out of memory", oom)
+                    setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = "engine_memory", errorDetail = "out of memory") }
+                } catch (t: Throwable) {
+                    val code = when {
+                        com.milad.micloner.engine.CloneErrors.isNoSpace(t) -> "engine_storage"
+                        com.milad.micloner.engine.CloneErrors.isOutOfMemory(t) -> "engine_memory"
+                        else -> "engine_io"
+                    }
+                    setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = code, errorDetail = t.message) }
                 }
                 // Remaining work survives a process death (resume card on next start).
                 withContext(Dispatchers.IO) { persist(kind, list.subList(i + 1, list.size)) }
@@ -249,10 +271,16 @@ class CloneCoordinator(private val graph: AppGraph) {
         _batch.value?.items?.getOrNull(i)?.let { _job.value = it }
     }
 
-    private fun fail(i: Int, code: String, detail: String?) {
+    private fun fail(i: Int, code: String, detail: String?, needBytes: Long = 0L, freeBytes: Long = 0L) {
         _batch.value?.items?.getOrNull(i)?.params?.clonePackage?.let { FollowUpPending.failed(graph.context, it) }
-        setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = code, errorDetail = detail) }
+        setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = code, errorDetail = detail, needBytes = needBytes, freeBytes = freeBytes) }
     }
+
+    /** v2.2.0 free bytes where clones are built (the app's cache partition); 0 when unknown. */
+    private fun freeBytes(): Long = runCatching { android.os.StatFs(graph.workDir.path).availableBytes }.getOrDefault(0L)
+
+    /** v2.2.0 the label of the clone being built right now (busy guard in the editor), or null when idle. */
+    fun runningLabel(): String? = _batch.value?.takeIf { !it.finished }?.let { b -> b.items.getOrNull(b.current)?.params?.label }
 
     private suspend fun run(i: Int, p0: CloneParams) {
         var p = p0
@@ -300,6 +328,15 @@ class CloneCoordinator(private val graph: AppGraph) {
         val icon = iconBitmap?.let { IconRenderer.densityPngs(it, layers) }
         val opts = p.options
 
+        // v2.2.0 free-space check up front (build + the installer's own copy), so a full phone gets a clear message
+        // with the numbers instead of a half-written APK or an install error minutes later.
+        val preSizes = p.sourceApks.map { runCatching { it.length() }.getOrDefault(0L) }
+        val preNeed = com.milad.micloner.engine.Preflight.buildAndInstallBytes(preSizes)
+        val preFree = withContext(Dispatchers.IO) { freeBytes() }
+        if (preFree in 1 until preNeed) {
+            DiagnosticsLog.event(ctx, "storage", "${p.clonePackage}: needs ~${preNeed / 1048576} MB, ${preFree / 1048576} MB free")
+            fail(i, "engine_storage", "needs about ${preNeed / 1048576} MB, ${preFree / 1048576} MB free", preNeed, preFree); return
+        }
         // v1.9.2: a split app (base + split_config.*) that is being de-licensed is merged into ONE APK first (AntiSplit),
         // exactly like the by-hand flow. A renamed split clone fails Play Core's missing-splits guard / PairIP's split
         // integrity check and dies a few seconds after launch; a single merged APK has no splits to mismatch. Only on the
@@ -380,6 +417,7 @@ class CloneCoordinator(private val graph: AppGraph) {
             },
             markerIcon = markerIcon,
             signingKeyFor = if (ownFixed) { n -> com.milad.micloner.engine.FixedKeys.forPackage(n) } else null,
+            freeBytes = { freeBytes() },
         )
         if (p.sourceApks.any { !it.canRead() }) { fail(i, "source", p.sourceApks.joinToString { it.path }); return }
 
@@ -387,9 +425,16 @@ class CloneCoordinator(private val graph: AppGraph) {
         var timings: Map<String, Long> = emptyMap()
         var cachedAnalysis = false
         val started = System.currentTimeMillis()
+        try {
         CloneEngine(key).clone(request, graph.workDir).collect { ev ->
             when (ev) {
-                is CloneEvent.Progress -> setItem(i) { it.copy(progress = ev.fraction * 0.8f, step = ev.step) }
+                is CloneEvent.Progress -> setItem(i) {
+                    it.copy(
+                        progress = ev.fraction * 0.8f, step = ev.step, stage = ev.stage ?: it.stage, until = ev.until * 0.8f,
+                        apk = ev.apk, apkCount = ev.apkCount, progressAt = System.currentTimeMillis(),
+                        bytesTotal = if (ev.bytesTotal > 0) ev.bytesTotal else it.bytesTotal,
+                    )
+                }
                 is CloneEvent.Finished -> {
                     outputs = ev.result.apks
                     ev.result.report.identityProfile = identity?.let { "${it.brandKey} ${it.marketingName} (${it.build["MODEL"]})" }
@@ -419,17 +464,20 @@ class CloneCoordinator(private val graph: AppGraph) {
                 }
                 is CloneEvent.Failed -> {
                     DiagnosticsLog.build(ctx, p.clonePackage, p.sourcePackage, emptyList(), ev.error, System.currentTimeMillis() - started)
-                    fail(i, "engine_" + ev.error.kind.name.lowercase(), ev.error.message)
+                    fail(i, "engine_" + ev.error.kind.name.lowercase(), ev.error.message, ev.error.needBytes, ev.error.freeBytes)
                 }
             }
         }
-        // v1.9.4: the AntiSplit merge dir (a full copy of every split + the merged APK) is no longer needed once the
-        // engine has read it — delete it so a few de-licensed split clones don't grow the cache to gigabytes.
-        mergeDir?.let { md -> withContext(Dispatchers.IO) { runCatching { md.deleteRecursively() } } }
+        } finally {
+            // v1.9.4: the AntiSplit merge dir (a full copy of every split + the merged APK) is no longer needed once the
+            // engine has read it — delete it so a few de-licensed split clones don't grow the cache to gigabytes.
+            // v2.2.0: in a finally, so a cancelled build removes it too.
+            mergeDir?.let { md -> withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { runCatching { md.deleteRecursively() } } }
+        }
         val apks = outputs ?: return
         val pFinal = p
         val previousOptions = withContext(Dispatchers.IO) { graph.clones.clones.first().firstOrNull { it.clonePackage == pFinal.clonePackage }?.optionsJson?.let(CloneOptions::fromJson) }
-        setItem(i) { it.copy(params = pFinal, phase = JobPhase.INSTALLING, progress = 0.8f) }
+        setItem(i) { it.copy(params = pFinal, phase = JobPhase.INSTALLING, progress = 0.8f, stage = null, until = 0.95f, progressAt = System.currentTimeMillis()) }
         val installStarted = System.currentTimeMillis()
         // v1.3.2 S14: keep the currently installed version for rollback (one copy per clone)
         if (pFinal.isUpdate && isInstalledNow(pFinal.clonePackage) && graph.settings.settings.first().keepRollback) {
@@ -438,7 +486,7 @@ class CloneCoordinator(private val graph: AppGraph) {
         try {
             installFlow(apks, pFinal.clonePackage).collect { st ->
                 when (st) {
-                    is InstallState.Writing -> setItem(i) { it.copy(progress = 0.8f + st.fraction * 0.15f) }
+                    is InstallState.Writing -> setItem(i) { it.copy(progress = 0.8f + st.fraction * 0.15f, progressAt = System.currentTimeMillis()) }
                     InstallState.WaitingForUser -> setItem(i) { it.copy(phase = JobPhase.WAITING_USER, progress = 0.95f) }
                     is InstallState.Success -> {
                         // v1.5.0 #80 build timings (engine steps + install) for Diagnostics
@@ -463,7 +511,8 @@ class CloneCoordinator(private val graph: AppGraph) {
             }
         } finally {
             PendingConfirm.clear()
-            withContext(Dispatchers.IO) { apks.firstOrNull()?.parentFile?.deleteRecursively() }
+            // v2.2.0 NonCancellable: a cancelled install still removes the built APKs
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { runCatching { apks.firstOrNull()?.parentFile?.deleteRecursively() } }
         }
     }
 

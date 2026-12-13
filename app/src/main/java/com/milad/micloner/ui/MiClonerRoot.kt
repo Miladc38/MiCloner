@@ -230,24 +230,42 @@ fun MiClonerRoot(
         return true
     }
 
+    // v2.2.0: a new build would stop the running one (startBatch cancels it) — ask first
+    var busyLabel by remember { mutableStateOf<String?>(null) }
+    var busyThen by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun whenIdle(action: () -> Unit) {
+        val running = graph.coordinator.runningLabel()
+        if (running == null) action() else { busyLabel = running; busyThen = action }
+    }
+    busyThen?.let { then ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { busyThen = null },
+            icon = { Icon(painterResource(R.drawable.ms_warning), null) },
+            title = { Text(stringResource(R.string.busy_title)) },
+            text = { Text(stringResource(R.string.busy_body, busyLabel.orEmpty())) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { busyThen = null; then() }) { Text(stringResource(R.string.busy_replace)) } },
+            dismissButton = { androidx.compose.material3.Button(onClick = { busyThen = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
     val cloneUi = remember {
         CloneUi(
             newClone = { stack.add(Route.Editor(EditorSource.Installed(it))) },
             cloneMany = { pkgs ->
                 if (pkgs.size == 1) stack.add(Route.Editor(EditorSource.Installed(pkgs.first())))
-                else if (!needInstallPermission()) scope.launch {
+                else if (!needInstallPermission()) whenIdle { scope.launch {
                     val recs = graph.clones.clones.first()
                     val params = withContext(Dispatchers.Default) { QuickClone.params(graph, pkgs, recs) }
                     graph.coordinator.startBatch(params, BatchKind.CREATE)
                     stack.add(Route.Progress)
-                }
+                } }
             },
             edit = { r ->
                 if (graph.apps.isInstalled(r.sourcePackage)) stack.add(Route.Editor(EditorSource.Rebuild(r)))
                 else Toast.makeText(context, R.string.clone_original_missing, Toast.LENGTH_SHORT).show()
             },
             update = { rs ->
-                if (!needInstallPermission()) {
+                if (!needInstallPermission()) whenIdle {
                     val n = graph.coordinator.recloneAll(rs)
                     if (n == 0) Toast.makeText(context, R.string.clone_original_missing, Toast.LENGTH_SHORT).show()
                     else stack.add(Route.Progress)
@@ -450,7 +468,7 @@ fun MiClonerRoot(
                     clonePackage = route.clonePackage,
                     onBack = { stack.remove(route) },
                     onRebuild = { r ->
-                        if (!needInstallPermission()) {
+                        if (!needInstallPermission()) whenIdle {
                             if (graph.coordinator.reclone(r)) stack.add(Route.Progress)
                             else Toast.makeText(context, R.string.clone_original_missing, Toast.LENGTH_SHORT).show()
                         }

@@ -111,3 +111,11 @@ APK: `dist/MiCloner-v1.2.1.apk` (same release key → installs over 1.2.0). Anal
 - [x] Components: SectionCard icon tile + heading semantics, SwitchRow toggleable + Role.Switch + haptics + check thumb, EmptyHint cookie-shape entrance + optional action; Home greeting.
 - New v150 keys in .micloner backups: uiContrast, uiMotion, uiFont, cloneSortDesc.
 - [ ] On-device pass (not device-tested).
+
+## v2.2.0 (2026-12-13) — versionCode 40
+- [x] Engine (`engine/BuildPlanning.kt`): `CloneStage` (analyse / manifest / resources / code / native / write / sign) on every `CloneEvent.Progress` with `until`, APK index/count and total bytes; `ProgressPlan` size-weighted slots per APK + `creep` (eased progress inside a long stage) + `etaMs`.
+- [x] Engine: `SourceSet.order` (each APK read once; refuses two bases, foreign-package splits, duplicate split names, splits without a base); `Preflight` free-space check (`CloneRequest.freeBytes`); `CloneException.Kind.STORAGE / MEMORY` + `CloneErrors.classify` (ENOSPC / OOM anywhere in the cause chain); output dir removed on failure and cancellation; cancellation no longer reported as a parse error; more cancellation points inside an APK. Tests: `V220Test` (16).
+- [x] App: `BuildBackdrop` (soft drifting blobs, theme colours, 30 fps, lifecycle-paused, animator-scale 0 → still, calm motion → slower) on the single and batch progress screens; stage pill, progress / speed / time-left stats, 7-step list, keep-screen-on, cancel confirmation, "Keep in background"; storage / memory error cards with advice + storage-settings shortcut.
+- [x] App: coordinator preflight (build + install copy), OOM catch order fixed (was unreachable), AntiSplit merge dir + built APKs removed on cancel (NonCancellable); notification shows the stage, APK n of m and time left; Clones-tab running card with stage + bar; busy guard before a new build replaces a running one (editor, multi-clone, update, rebuild).
+- [ ] On-device pass (not device-tested).
+

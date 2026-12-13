@@ -268,12 +268,30 @@ fun ClonesScreen(onPickApp: () -> Unit, onSelectionMode: (Boolean) -> Unit = {})
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (cur != null) AppIcon(cur.params.sourcePackage, 40.dp)
                         Spacer(Modifier.width(12.dp))
-                        Text(
-                            if (running.isSingle) stringResource(R.string.progress_building)
-                            else stringResource(R.string.batch_notif_title, running.current + 1, running.items.size),
-                            color = c.onTertiaryContainer, modifier = Modifier.weight(1f),
-                        )
-                        Text("${(running.overall * 100).toInt()}٪", color = c.onTertiaryContainer, style = MaterialTheme.typography.titleSmall)
+                        // v2.2.0: the stage in words + a slim bar, so a long build in the background reads as alive
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (running.isSingle) cur?.params?.label ?: stringResource(R.string.progress_building)
+                                else stringResource(R.string.batch_notif_title, running.current + 1, running.items.size),
+                                color = c.onTertiaryContainer, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            if (cur != null && !cur.finished && cur.phase != com.milad.micloner.core.JobPhase.QUEUED) {
+                                val ctx = androidx.compose.ui.platform.LocalContext.current
+                                Text(
+                                    listOfNotNull(stringResource(com.milad.micloner.core.BuildProgress.stageRes(cur)), com.milad.micloner.core.BuildProgress.apkOf(ctx, cur)).joinToString(" · "),
+                                    color = c.onTertiaryContainer.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            val bar by androidx.compose.animation.core.animateFloatAsState(running.overall, androidx.compose.animation.core.spring(stiffness = 120f), label = "run")
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { bar }, modifier = Modifier.fillMaxWidth().height(4.dp),
+                                color = c.tertiary, trackColor = c.onTertiaryContainer.copy(alpha = 0.12f), drawStopIndicator = {},
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.notif_progress_sub, (running.overall * 100).toInt().coerceIn(0, 100)), color = c.onTertiaryContainer, style = MaterialTheme.typography.titleSmall)
                     }
                 }
             }

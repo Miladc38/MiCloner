@@ -189,6 +189,11 @@ data class CloneRequest(
      * native (.so) anti-tamper, or server-side re-checks.
      */
     val bypassRoot: Boolean = false,
+    /**
+     * v2.2.0 free bytes where the engine writes (the work dir); checked before the build starts so a full phone gets a
+     * clear "needs about X MB" instead of a half-written APK. null = the work dir's usable space; ≤ 0 = unknown (skip).
+     */
+    val freeBytes: (() -> Long)? = null,
 )
 
 /**
@@ -205,7 +210,20 @@ class CodePatchSpec(
 enum class CloneStep { PREPARE, PATCH, ICON, WRITE, SIGN, DONE }
 
 sealed interface CloneEvent {
-    data class Progress(val step: CloneStep, val fraction: Float, val detail: String = "") : CloneEvent
+    /**
+     * [fraction] is the overall 0…1 position; [until] is where the current [stage] ends (v2.2.0), so the UI can
+     * ease forward through a long write/sign instead of sitting still. [apk]/[apkCount] = which APK of the set (1-based).
+     */
+    data class Progress(
+        val step: CloneStep,
+        val fraction: Float,
+        val detail: String = "",
+        val stage: CloneStage? = null,
+        val until: Float = fraction,
+        val apk: Int = 0,
+        val apkCount: Int = 0,
+        val bytesTotal: Long = 0L,
+    ) : CloneEvent
     data class Finished(val result: CloneResult) : CloneEvent
     data class Failed(val error: CloneException) : CloneEvent
 }
@@ -359,8 +377,16 @@ const val ENGINE_VERSION = 7
 /** Clones built with an engine older than this are offered a rebuild (1.2.1 fixed the table corruption). */
 const val ENGINE_REBUILD_BELOW = 2
 
-class CloneException(val kind: Kind, message: String, cause: Throwable? = null) : Exception(message, cause) {
-    enum class Kind { BAD_INPUT, PARSE, PATCH, SIGN, IO, CANCELLED }
+class CloneException(
+    val kind: Kind,
+    message: String,
+    cause: Throwable? = null,
+    /** v2.2.0 [Kind.STORAGE]: bytes the build needs and bytes that were free (0 = unknown). */
+    val needBytes: Long = 0L,
+    val freeBytes: Long = 0L,
+) : Exception(message, cause) {
+    /** v2.2.0: [STORAGE] (disk full / not enough free space) and [MEMORY] (out of memory) split out of [IO]. */
+    enum class Kind { BAD_INPUT, PARSE, PATCH, SIGN, IO, CANCELLED, STORAGE, MEMORY }
 }
 
 object PackageNames {

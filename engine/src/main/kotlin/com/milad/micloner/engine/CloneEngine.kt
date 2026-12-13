@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -23,6 +24,8 @@ data class ApkInfo(
     val targetSdk: Int,
     val usesPermissions: List<String>,
     val isSplit: Boolean,
+    /** v2.2.0 the split's name (`config.arm64_v8a`, `feature_x`); null for a base APK. */
+    val splitName: String? = null,
 )
 
 object ApkReader {
@@ -50,6 +53,7 @@ object ApkReader {
                 targetSdk = m.targetSdkVersion ?: 1,
                 usesPermissions = m.usesPermissions ?: emptyList(),
                 isSplit = m.isSplit,
+                splitName = runCatching { m.split }.getOrNull(),
             )
         } finally {
             runCatching { module.close() }
@@ -66,6 +70,21 @@ object ApkReader {
 class CloneEngine(private val key: SigningKey) {
 
     fun clone(input: CloneRequest, workDir: File): Flow<CloneEvent> = flow {
+        // v2.2.0: whatever the build wrote is removed when it fails or is cancelled (a half-written 500 MB game used to
+        // stay in the cache until the next cleanup).
+        val scratch = ArrayList<File>()
+        try {
+            cloneInto(input, workDir, scratch)
+        } catch (t: Throwable) {
+            for (f in scratch) runCatching { f.deleteRecursively() }
+            throw t
+        }
+    }.catch { t ->
+        if (t is kotlinx.coroutines.CancellationException) throw t
+        emit(CloneEvent.Failed(CloneErrors.classify(t)))
+    }.flowOn(Dispatchers.IO)
+
+    private suspend fun FlowCollector<CloneEvent>.cloneInto(input: CloneRequest, workDir: File, scratch: MutableList<File>) {
         // v1.4.0 manifest-only mode: everything beyond the manifest (and the arsc package field) is switched off here.
         val request0 = if (!input.manifestOnly) input else input.copy(
             dataStub = null, deepRewrite = false, patchDexAuthorities = false, identityJson = null, patchNativeLibs = false,
@@ -81,7 +100,12 @@ class CloneEngine(private val key: SigningKey) {
         if (!PackageNames.isValid(request.newPackage)) {
             throw CloneException(CloneException.Kind.BAD_INPUT, "Invalid package name: ${request.newPackage}")
         }
-        emit(CloneEvent.Progress(CloneStep.PREPARE, 0.02f))
+        // v2.2.0 sizes drive the progress split and the free-space check
+        val sizes0 = request.sourceApks.map { it.length() }
+        val bytesTotal = sizes0.sum()
+        emit(CloneEvent.Progress(CloneStep.PREPARE, 0.02f, stage = CloneStage.ANALYSE, until = ProgressPlan.PLAN_END, apkCount = sizes0.size, bytesTotal = bytesTotal))
+        val free = request.freeBytes?.invoke() ?: workDir.apply { mkdirs() }.usableSpace
+        Preflight.check(Preflight.engineBytes(sizes0), free)
         val report = PatchReport()
         val tStart = System.currentTimeMillis()
         var t0 = tStart
@@ -91,20 +115,26 @@ class CloneEngine(private val key: SigningKey) {
         var minSdk = 21
 
         // Find the base: the APK whose manifest is not a split.
-        val ordered = request.sourceApks.sortedBy { f ->
-            runCatching { if (ApkReader.read(f).isSplit) 1 else 0 }.getOrDefault(1)
-        }
+        // v2.2.0: each APK is read once (sortedBy re-read it per comparison) and the set is checked (one base, one app)
+        val ordered = SourceSet.order(request.sourceApks)
+        val slots = ProgressPlan.slots(ordered.map { it.length() })
+        fun progress(i: Int, step: CloneStep, stage: CloneStage, detail: String) = CloneEvent.Progress(
+            step, slots[i].at(stage), detail, stage, slots[i].until(stage), i + 1, total, bytesTotal,
+        )
         val log = report.log
         log += "engine v$ENGINE_VERSION → ${request.newPackage}; ${ordered.size} APK(s): " + ordered.joinToString { "${it.name} (${it.length() / 1024} KB)" }
 
         // ---- plan (read-only pass + deep dex rewrite into temp files) ------------------------------------
-        emit(CloneEvent.Progress(CloneStep.PREPARE, 0.03f))
+        emit(CloneEvent.Progress(CloneStep.PREPARE, 0.03f, stage = CloneStage.ANALYSE, until = ProgressPlan.PLAN_END, apkCount = total, bytesTotal = bytesTotal))
         val baseArsc = readEntry(ordered[0], TableBlock.FILE_NAME)
         val planDir = File(workDir, "plan-" + request.newPackage).apply { deleteRecursively(); mkdirs() }
         lap("prepare")
         val plan = try {
-            plan(ordered, baseArsc, request, report, planDir) { f -> emit(CloneEvent.Progress(CloneStep.PREPARE, 0.03f + 0.07f * f)) }
-        } catch (e: CloneException) { throw e } catch (t: Throwable) {
+            plan(ordered, baseArsc, request, report, planDir) { f ->
+                emit(CloneEvent.Progress(CloneStep.PREPARE, 0.03f + 0.07f * f, stage = CloneStage.ANALYSE, until = ProgressPlan.PLAN_END, apkCount = total, bytesTotal = bytesTotal))
+            }
+        } catch (e: CloneException) { throw e } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) {
+            if (CloneErrors.isOutOfMemory(t) || CloneErrors.isNoSpace(t)) throw CloneErrors.classify(t)
             throw CloneException(CloneException.Kind.PARSE, "Analysing the app failed: ${t.javaClass.simpleName}: ${t.message}", t)
         }
         t0 = System.currentTimeMillis()
@@ -121,6 +151,7 @@ class CloneEngine(private val key: SigningKey) {
                 ordered.firstNotNullOfOrNull { f -> OriginalSignature.certificates(f).ifEmpty { null } } ?: emptyList()
             else emptyList()
         val outDir = File(workDir, newPkg).apply { deleteRecursively(); mkdirs() }
+        scratch += outDir
         val authorityRenames = HashMap<String, String>()
         // v1.6.0: permissions declared per APK, so references in one split to a permission another declares follow.
         val declaredPerms: List<Set<String>> = ordered.map { f ->
@@ -211,9 +242,7 @@ class CloneEngine(private val key: SigningKey) {
         try {
         for ((i, src) in ordered.withIndex()) {
             currentCoroutineContext().ensureActive()
-            val share = 0.85f / total
-            val base = 0.1f + i * share
-            emit(CloneEvent.Progress(CloneStep.PATCH, base, src.name))
+            emit(progress(i, CloneStep.PATCH, CloneStage.MANIFEST, src.name))
             val module = try {
                 SafeApk.load(src)
             } catch (t: Throwable) {
@@ -263,8 +292,9 @@ class CloneEngine(private val key: SigningKey) {
                     val m = runCatching { java.util.zip.ZipFile(src).use { z -> z.getEntry("classes.dex")?.method } }.getOrNull()
                     if (m == java.util.zip.ZipEntry.STORED) module.getInputSource(stubName)?.method = m
                 }
-                if (isBase && request.icon != null) emit(CloneEvent.Progress(CloneStep.ICON, base + share * 0.3f))
                 lap("manifest")
+                currentCoroutineContext().ensureActive()
+                emit(progress(i, if (isBase && request.icon != null) CloneStep.ICON else CloneStep.PATCH, CloneStage.RESOURCES, src.name))
 
                 // res/xml: package-derived attribute values (accountType coupled with the dex rewrite).
                 try {
@@ -304,6 +334,8 @@ class CloneEngine(private val key: SigningKey) {
                     log += "${src.name}: resources.arsc kept byte-exact, package name patched in $renamed package(s)"
                 }
                 lap("resources")
+                currentCoroutineContext().ensureActive()
+                emit(progress(i, CloneStep.PATCH, CloneStage.CODE, src.name))
                 // dex: deep rewrite results (prepared in plan) or the v1.2.1 same-length authority rewrite.
                 val deep = plan.deepDex[src.path].orEmpty()
                 if (plan.coupled != null && deep.isNotEmpty()) {
@@ -339,6 +371,8 @@ class CloneEngine(private val key: SigningKey) {
                     if (victims.isNotEmpty()) log += "${src.name}: left out ${victims.size} native file(s) for ${report.abisDropped.joinToString()}"
                 }
                 // native libraries: scan + report; optional same-length patch (aggressive mode).
+                currentCoroutineContext().ensureActive()
+                emit(progress(i, CloneStep.PATCH, CloneStage.NATIVE, src.name))
                 nativeLibs(module, pkg, newPkg, request, plan, report)
 
                 // v1.9.7 "Bypass signature check" (native side, GENERIC): defeats apps that verify their own signing
@@ -489,26 +523,29 @@ class CloneEngine(private val key: SigningKey) {
 
                 stripSignatures(module)
                 lap("dex & native")
-                emit(CloneEvent.Progress(CloneStep.WRITE, base + share * 0.45f, src.name))
+                currentCoroutineContext().ensureActive()
+                emit(progress(i, CloneStep.WRITE, CloneStage.WRITE, src.name))
                 try {
                     ZipMethods.sync(module)
                     module.writeApk(unsigned)
                 } catch (t: Throwable) {
-                    throw CloneException(CloneException.Kind.IO, "Writing ${src.name} failed: ${t.message}", t)
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                    throw CloneErrors.classify(CloneException(CloneException.Kind.IO, "Writing ${src.name} failed: ${t.message}", t))
                 }
             } finally {
                 runCatching { module.close() }
             }
             lap("write")
             currentCoroutineContext().ensureActive()
-            emit(CloneEvent.Progress(CloneStep.SIGN, base + share * 0.7f, src.name))
+            emit(progress(i, CloneStep.SIGN, CloneStage.SIGN, src.name))
             try {
                 ApkSigning.sign(unsigned, signed, signKey, minSdk)
                 val schemes = ApkSigning.verify(signed, signKey, minSdk)
                 report.signaturesVerified++
                 if (i == 0) log += "signature verified (${schemes.joinToString("+")}, minSdk $minSdk)"
             } catch (t: Throwable) {
-                throw CloneException(CloneException.Kind.SIGN, "Signing failed: ${t.message}", t)
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                throw CloneErrors.classify(CloneException(CloneException.Kind.SIGN, "Signing failed: ${t.message}", t))
             } finally {
                 unsigned.delete()
             }
@@ -548,17 +585,9 @@ class CloneEngine(private val key: SigningKey) {
         log += "timings: " + report.timingLine() + (if (report.analysisCached) " (analysis reused from this batch)" else "")
         log += "report: $report".replace(Regex(", log=\\[.*"), ")")
         log += report.summary().trimEnd().lines().joinToString("\n") { "  · $it" }
-        emit(CloneEvent.Progress(CloneStep.DONE, 1f))
+        emit(CloneEvent.Progress(CloneStep.DONE, 1f, stage = CloneStage.SIGN, apk = total, apkCount = total, bytesTotal = bytesTotal))
         emit(CloneEvent.Finished(CloneResult(plan.oldPkg, newPkg, outputs, report)))
-    }.catch { t ->
-        val err = when (t) {
-            is CloneException -> t
-            is kotlinx.coroutines.CancellationException -> throw t
-            is OutOfMemoryError -> CloneException(CloneException.Kind.IO, "Out of memory while cloning", t)
-            else -> CloneException(CloneException.Kind.PATCH, "${t.javaClass.simpleName}: ${t.message}", t)
-        }
-        emit(CloneEvent.Failed(err))
-    }.flowOn(Dispatchers.IO)
+    }
 
     private fun nativeLibs(module: ApkModule, oldPkg: String, newPkg: String, request: CloneRequest, plan: Plan, report: PatchReport) {
         val libs = module.zipEntryMap.listInputSources().map { it.alias }.filter { it.startsWith("lib/") && it.endsWith(".so") }

@@ -1,7 +1,7 @@
 # Mi Cloner
 
 **Clone Android apps and customize everything — name, icon, version, device profile, data export/import.**
-Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.1.0**.
+Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.2.0**.
 
 Mi Cloner takes an installed app (or an APK / app bundle file), repackages it under a **new package name** and re-signs it on the phone itself, so a second copy installs next to the original with its own name, icon and data.
 
@@ -69,6 +69,14 @@ Mi Cloner takes an installed app (or an APK / app bundle file), repackages it un
 - Light / dark / AMOLED themes, dynamic color, 17 colour themes and your own; layout styles (spacing, corners, cards, grid or list); contrast levels (Standard / Medium / High or follow the phone), calm or expressive motion, Vazirmatn or the phone's font.
 - Fully right-to-left aware; Persian and English (follows the phone, selectable in the app).
 - Short, interruptible launch animation; launcher shortcuts; "What's new" sheet.
+
+### New in 2.2.0
+- **A new building screen:** soft light drifts behind the twin while it is made, in the theme's own colours (inspired by Morphe Manager's patcher backgrounds; original code). It is cheap by design — one tinted sprite per blob, ~30 fps, paused when the app is in the background — and rests with Android's "Remove animations" or the calm motion setting.
+- **Big apps and games never look stuck:** progress is split by the real size of every APK (a 400 MB base no longer sits at 4 % while 20 tiny splits get the rest), each stage is named (reading, manifest, resources, code, writing, signing, installing; "APK 2 of 5" for split sets), and the bar eases forward through long write/sign stages without ever claiming a stage is done. Progress, speed and time left sit under the stage.
+- **Keeps going:** "Keep in background" leaves the build running with its stage and time left in the notification; the Clones tab shows it too. The screen stays on while you watch. Cancel asks first; a cancelled or failed build deletes what it had written.
+- **Clear failures:** free space is checked before building (it says how much is needed and how much is free, with a shortcut to storage settings); running out of memory or storage gets its own message instead of a generic error.
+- **Safer sets:** two base APKs, a split from another app or the same split twice are refused up front with a clear message; each APK of a set is read once (bundles with many splits start faster).
+- Starting a clone while another one is being built asks first instead of silently stopping it.
 
 ### New in 2.1.0
 - **Look & mode** card at the top of Settings → Appearance: the current theme drawn as two live phones (light and dark) with its palette; tap a phone to switch mode. Pure black and wallpaper colours live right under it.

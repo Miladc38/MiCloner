@@ -40,7 +40,7 @@ class CloneService : Service() {
             graph.coordinator.batch.collect { b ->
                 if (b == null) { stop(); return@collect }
                 // Throttle: large batches emit many progress updates; the system rate-limits notifications.
-                val key = "${b.current}/${b.items.getOrNull(b.current)?.phase}/${b.finished}"
+                val key = "${b.current}/${b.items.getOrNull(b.current)?.phase}/${b.items.getOrNull(b.current)?.stage}/${b.finished}"
                 val now = System.currentTimeMillis()
                 if (key != lastKey || now - lastPost > 700) {
                     lastKey = key; lastPost = now
@@ -110,9 +110,15 @@ class CloneService : Service() {
         else getString(R.string.batch_notif_title, (b.current + 1).coerceAtMost(b.items.size), b.items.size)
         val pct = (b.overall * 100).toInt().coerceIn(0, 100)
         cur?.params?.let { p -> Notifications.largeIconFor(this, p)?.let { n.setLargeIcon(it) } }
+        // v2.2.0: what the build is doing right now + time left, so a long game build never looks stuck
+        val stage = cur?.takeIf { !it.finished && it.phase != JobPhase.QUEUED }?.let { j ->
+            listOfNotNull(getString(BuildProgress.stageRes(j)), BuildProgress.apkOf(this, j)).joinToString(" · ")
+        }
+        val eta = cur?.let { j -> BuildProgress.etaText(this, BuildProgress.etaMs(j)) }
+        val text = if (b.isSingle) stage ?: cur?.params?.label else listOfNotNull(cur?.params?.label, stage).joinToString(" · ")
         return n.setContentTitle(title)
-            .setContentText(cur?.params?.label)
-            .setSubText(getString(R.string.notif_progress_sub, pct))
+            .setContentText(text)
+            .setSubText(listOfNotNull(getString(R.string.notif_progress_sub, pct), eta).joinToString(" · "))
             .setProgress(1000, (b.overall * 1000).toInt(), false)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
     }

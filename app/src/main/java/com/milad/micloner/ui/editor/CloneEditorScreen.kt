@@ -262,6 +262,8 @@ private fun EditorBody(
         if (record == null && id != null) graph.templates.templates.first().firstOrNull { it.id == id }?.let { applyTemplate(it) }
     }
     var needInstallPermission by remember { mutableStateOf(false) }
+    // v2.2.0: another clone is being built — ask before startBatch() stops it
+    var busyWith by remember { mutableStateOf<String?>(null) }
     var previewOpen by remember { mutableStateOf(false) }
     var showCompatSheet by remember { mutableStateOf(false) }
     var bottomBarPx by remember { mutableIntStateOf(0) }
@@ -391,9 +393,10 @@ private fun EditorBody(
         resizeable = if (resizeable) true else null,
     )
 
-    fun start() {
+    fun start(force: Boolean = false) {
         // the automatic engine choice needs the pre-scan; the build starts the moment it is done
         if (record == null && adviceScanning) { pendingStart = true; return }
+        if (!force) graph.coordinator.runningLabel()?.let { busyWith = it; return }
         if (!graph.installer.canRequestInstalls) { needInstallPermission = true; return }
         if (lock == com.milad.micloner.data.CloneRecord.LOCK_PIN && settings.lockPin == null) { askPin = true; return }
         if (batch) {
@@ -1071,6 +1074,16 @@ private fun EditorBody(
     }
     cropSource?.let { bmp ->
         CropDialog(bmp, style.shape, onDismiss = { cropSource = null }, onCropped = { b, sh -> custom = b; style = style.copy(shape = sh); cropSource = null })
+    }
+    busyWith?.let { running ->
+        AlertDialog(
+            onDismissRequest = { busyWith = null },
+            icon = { Icon(painterResource(R.drawable.ms_warning), null) },
+            title = { Text(stringResource(R.string.busy_title)) },
+            text = { Text(stringResource(R.string.busy_body, running)) },
+            confirmButton = { TextButton({ busyWith = null; start(force = true) }) { Text(stringResource(R.string.busy_replace)) } },
+            dismissButton = { Button({ busyWith = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     if (needInstallPermission) {
         AlertDialog(

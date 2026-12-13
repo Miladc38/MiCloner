@@ -1,6 +1,28 @@
 package com.milad.micloner.ui.progress
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import com.milad.micloner.core.BuildProgress
+import com.milad.micloner.core.CloneJobState
+import com.milad.micloner.engine.CloneStage
+import com.milad.micloner.ui.components.BackdropMood
+import com.milad.micloner.ui.components.BuildBackdrop
+import kotlinx.coroutines.delay
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -106,7 +128,11 @@ fun CloneProgressScreen(onClose: () -> Unit) {
     val p = state.params
     val done = state.phase == JobPhase.DONE
     val failed = state.phase == JobPhase.FAILED
+    val building = !done && !failed
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val context = LocalContext.current
+    var askCancel by remember { mutableStateOf(false) }
+    KeepScreenOn(building)
 
     // --- the hero: original grows, then splits into its twin ------------------------------------
     val grow = remember { Animatable(0.6f) }
@@ -120,14 +146,24 @@ fun CloneProgressScreen(onClose: () -> Unit) {
     LaunchedEffect(split.value > 0.6f) { if (split.value > 0.6f) morphT.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 120f)) }
     val celebrate = remember { Animatable(0f) }
     LaunchedEffect(done) { if (done) celebrate.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
-    val shownProgress by animateFloatAsState(state.progress, spring(stiffness = 200f), label = "p")
+    val shownProgress = rememberShownProgress(state)
     val morph = remember { Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided) }
     val saffron = LocalMiExtras.current.saffron
     val glow = LocalMiExtras.current.glow
 
+    Box(Modifier.fillMaxSize().background(c.background)) {
+    // v2.2.0 soft drifting light behind the twin (theme colours; rests with "Remove animations" / calm motion)
+    BuildBackdrop(
+        when {
+            done -> BackdropMood.DONE
+            failed -> BackdropMood.FAILED
+            state.phase == JobPhase.WAITING_USER || state.phase == JobPhase.QUEUED -> BackdropMood.IDLE
+            else -> BackdropMood.WORKING
+        },
+    )
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(0f to glow, 0.5f to c.background))
+            .background(Brush.verticalGradient(0f to glow.copy(alpha = glow.alpha * 0.6f), 0.35f to Color.Transparent))
             .statusBarsPadding().navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp),
@@ -170,7 +206,7 @@ fun CloneProgressScreen(onClose: () -> Unit) {
             ) {
                 if (!done && !failed) {
                     CircularWavyProgressIndicator(
-                        progress = { shownProgress },
+                        progress = { shownProgress.floatValue },
                         modifier = Modifier.size(138.dp),
                         color = c.tertiary,
                         trackColor = c.tertiary.copy(alpha = 0.16f),
@@ -236,16 +272,22 @@ fun CloneProgressScreen(onClose: () -> Unit) {
         } else {
             LtrText(p.clonePackage)
         }
-        Spacer(Modifier.height(28.dp))
+        if (building) {
+            Spacer(Modifier.height(14.dp))
+            StagePill(state)
+            Spacer(Modifier.height(14.dp))
+            BuildStats(state, shownProgress)
+        }
+        Spacer(Modifier.height(if (building) 16.dp else 28.dp))
 
         if (failed) {
-            ErrorCard(state.errorCode, state.errorDetail)
+            ErrorCard(state.errorCode, state.errorDetail, state.needBytes, state.freeBytes)
         } else {
-            Steps(state.step, state.phase)
+            Steps(state)
         }
         Spacer(Modifier.height(28.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             when {
                 done -> {
                     OutlinedButton(onClick = { graph.coordinator.clear(); onClose() }, shape = CircleShape) { Text(stringResource(R.string.done)) }
@@ -266,34 +308,179 @@ fun CloneProgressScreen(onClose: () -> Unit) {
                     }
                 }
                 else -> {
-                    TextButton(onClick = { graph.coordinator.cancel(); onClose() }) { Text(stringResource(R.string.cancel)) }
+                    TextButton(onClick = { askCancel = true }) { Text(stringResource(R.string.cancel)) }
                     if (state.phase == JobPhase.WAITING_USER) {
-                        val ctx = androidx.compose.ui.platform.LocalContext.current
-                        Button(onClick = { com.milad.micloner.installer.PendingConfirm.reopen(ctx) }, shape = CircleShape) {
+                        Button(onClick = { com.milad.micloner.installer.PendingConfirm.reopen(context) }, shape = CircleShape) {
                             Text(stringResource(R.string.open_installer))
                         }
+                    } else {
+                        // v2.2.0: a long build keeps running in the background (notification shows the stage)
+                        FilledTonalButton(onClick = onClose, shape = CircleShape) { Text(stringResource(R.string.progress_hide)) }
                     }
                 }
             }
         }
         Spacer(Modifier.height(32.dp))
     }
+    }
+
+    if (askCancel) {
+        AlertDialog(
+            onDismissRequest = { askCancel = false },
+            icon = { Icon(painterResource(R.drawable.ms_warning), null) },
+            title = { Text(stringResource(R.string.cancel_build_title)) },
+            text = { Text(stringResource(R.string.cancel_build_body, p.label)) },
+            confirmButton = {
+                TextButton(onClick = { askCancel = false; graph.coordinator.cancel(); onClose() }) {
+                    Text(stringResource(R.string.cancel_build_stop), color = c.error)
+                }
+            },
+            dismissButton = { Button(onClick = { askCancel = false }, shape = CircleShape) { Text(stringResource(R.string.cancel_build_keep)) } },
+        )
+    }
+    // the build finished while the question was open: nothing left to stop
+    LaunchedEffect(building) { if (!building) askCancel = false }
+}
+
+/** v2.2.0 keeps the display awake while a build is on screen (the foreground service keeps the work itself alive). */
+@Composable
+internal fun KeepScreenOn(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, on) {
+        if (on) view.keepScreenOn = true
+        onDispose { if (on) view.keepScreenOn = false }
+    }
+}
+
+/**
+ * v2.2.0 the bar as drawn: real progress eased forward through a long stage ([BuildProgress.shown]), never moving
+ * back while the same build runs. Read it only inside draw / progress lambdas so the screen does not recompose per frame.
+ */
+@Composable
+internal fun rememberShownProgress(job: CloneJobState): MutableFloatState {
+    val latest by rememberUpdatedState(job)
+    val shown = remember(job.params.clonePackage, job.startedAt) { mutableFloatStateOf(job.progress) }
+    LaunchedEffect(job.params.clonePackage, job.startedAt) {
+        while (true) {
+            withFrameMillis { }
+            val j = latest
+            val target = BuildProgress.shown(j)
+            shown.floatValue = when (j.phase) {
+                JobPhase.FAILED -> shown.floatValue
+                JobPhase.DONE -> shown.floatValue + (1f - shown.floatValue) * 0.2f
+                else -> maxOf(shown.floatValue, shown.floatValue + (target - shown.floatValue) * 0.16f)
+            }
+            // settled: stop ticking (a retry is a new build → new key → a fresh loop)
+            if (j.phase == JobPhase.FAILED || (j.phase == JobPhase.DONE && shown.floatValue > 0.999f)) break
+            delay(33)
+        }
+    }
+    return shown
+}
+
+/** v2.2.0 what is happening right now: "Writing the APK · APK 2 of 5", cross-fading between stages. */
+@Composable
+private fun StagePill(job: CloneJobState) {
+    val c = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val text = listOfNotNull(stringResource(BuildProgress.stageRes(job)), BuildProgress.apkOf(context, job)).joinToString(" · ")
+    Surface(color = c.secondaryContainer.copy(alpha = 0.78f), contentColor = c.onSecondaryContainer, shape = CircleShape) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            val pulse = rememberInfiniteTransition(label = "pulse")
+            val a by pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "a")
+            Box(Modifier.size(7.dp).graphicsLayer { alpha = a }.clip(CircleShape).background(c.primary))
+            Spacer(Modifier.width(9.dp))
+            AnimatedContent(
+                targetState = text,
+                transitionSpec = { (fadeIn(tween(220)) + slideInVertically { it / 2 }).togetherWith(fadeOut(tween(120)) + slideOutVertically { -it / 2 }) },
+                label = "stage",
+            ) { t -> Text(t, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+        }
+    }
+}
+
+/** v2.2.0 progress · speed · time left, refreshed once a second (time left smoothed so it doesn't jump around). */
+@Composable
+private fun BuildStats(job: CloneJobState, shown: MutableFloatState) {
+    val c = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val latest by rememberUpdatedState(job)
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var eta by remember(job.startedAt) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(job.startedAt) {
+        while (true) {
+            now = System.currentTimeMillis()
+            val raw = BuildProgress.etaMs(latest, now)
+            eta = when {
+                raw == null -> null
+                eta == null -> raw
+                else -> ((eta!! - 1000L).coerceAtLeast(0L) * 0.65 + raw * 0.35).toLong()
+            }
+            delay(1000)
+        }
+    }
+    val speed = BuildProgress.bytesPerSecond(job, now)
+    Surface(color = c.surfaceContainerLow.copy(alpha = 0.82f), shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(vertical = 14.dp, horizontal = 8.dp)) {
+            Stat(stringResource(R.string.stat_progress), Modifier.weight(1f)) {
+                // reads the eased bar value in its own scope: only this text recomposes per frame
+                val pct = (shown.floatValue * 100f).toInt().coerceIn(0, 100)
+                Text(stringResource(R.string.notif_progress_sub, pct),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+            }
+            StatDivider()
+            Stat(stringResource(R.string.stat_speed), Modifier.weight(1f)) {
+                Text(
+                    speed?.let { stringResource(R.string.speed_per_second, BuildProgress.size(context, it)) }
+                        ?: if (job.bytesTotal > 0) BuildProgress.size(context, job.bytesTotal) else "—",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1,
+                )
+            }
+            StatDivider()
+            Stat(stringResource(R.string.stat_left), Modifier.weight(1f)) {
+                AnimatedContent(targetState = BuildProgress.etaText(context, eta) ?: "…", transitionSpec = { fadeIn(tween(250)).togetherWith(fadeOut(tween(150))) }, label = "eta") { t ->
+                    Text(t, style = MaterialTheme.typography.titleSmall, maxLines = 2, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun Steps(step: CloneStep, phase: JobPhase) {
+private fun Stat(label: String, modifier: Modifier, value: @Composable () -> Unit) {
+    Column(modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        value()
+        Spacer(Modifier.height(2.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun StatDivider() {
+    Box(Modifier.padding(vertical = 4.dp).width(1.dp).height(34.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)))
+}
+
+@Composable
+private fun Steps(job: CloneJobState) {
     val c = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val items = listOf(
-        R.string.step_prepare, R.string.step_patch, R.string.step_icon, R.string.step_write, R.string.step_sign, R.string.step_install,
+        R.string.step_prepare, R.string.step_patch, R.string.step_resources, R.string.step_code,
+        R.string.step_write, R.string.step_sign_align, R.string.step_install,
     )
     val current = when {
-        phase == JobPhase.DONE -> items.size
-        phase == JobPhase.INSTALLING || phase == JobPhase.WAITING_USER -> 5
-        else -> when (step) {
-            CloneStep.PREPARE -> 0; CloneStep.PATCH -> 1; CloneStep.ICON -> 2; CloneStep.WRITE -> 3; CloneStep.SIGN -> 4; CloneStep.DONE -> 5
+        job.phase == JobPhase.DONE -> items.size
+        job.phase == JobPhase.INSTALLING || job.phase == JobPhase.WAITING_USER -> 6
+        else -> when (job.stage) {
+            null, CloneStage.ANALYSE -> 0
+            CloneStage.MANIFEST -> 1
+            CloneStage.RESOURCES -> 2
+            CloneStage.CODE, CloneStage.NATIVE -> 3
+            CloneStage.WRITE -> 4
+            CloneStage.SIGN -> 5
         }
     }
-    Surface(color = c.surfaceContainerLow, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = c.surfaceContainerLow.copy(alpha = 0.86f), shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
             items.forEachIndexed { i, res ->
                 val reached = i < current
@@ -305,13 +492,16 @@ private fun Steps(step: CloneStep, phase: JobPhase) {
                 Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(22.dp).clip(CircleShape).background(dot), contentAlignment = Alignment.Center) {
                         if (reached) Icon(painterResource(R.drawable.ms_check), null, tint = c.onTertiary, modifier = Modifier.size(14.dp))
+                        else if (active) Box(Modifier.size(8.dp).clip(CircleShape).background(c.onPrimary))
                     }
                     Spacer(Modifier.width(14.dp))
                     Text(
                         stringResource(res),
                         style = if (active) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
                         color = if (reached || active) c.onSurface else c.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (active) BuildProgress.apkOf(context, job)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant) }
                 }
             }
         }
@@ -319,8 +509,9 @@ private fun Steps(step: CloneStep, phase: JobPhase) {
 }
 
 @Composable
-private fun ErrorCard(code: String?, detail: String?) {
+private fun ErrorCard(code: String?, detail: String?, needBytes: Long = 0L, freeBytes: Long = 0L) {
     val c = MaterialTheme.colorScheme
+    val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
     val res = when (code) {
         "key" -> R.string.err_key
@@ -331,6 +522,8 @@ private fun ErrorCard(code: String?, detail: String?) {
         "engine_patch" -> R.string.err_engine_patch
         "engine_sign" -> R.string.err_engine_sign
         "engine_io" -> R.string.err_engine_io
+        "engine_storage" -> R.string.err_engine_storage
+        "engine_memory" -> R.string.err_engine_memory
         "engine_cancelled" -> R.string.err_engine_cancelled
         "install_conflicting_provider" -> R.string.err_install_conflicting_provider
         "install_duplicate_permission" -> R.string.err_install_duplicate_permission
@@ -344,6 +537,15 @@ private fun ErrorCard(code: String?, detail: String?) {
         "install_invalid" -> R.string.err_install_invalid
         else -> R.string.err_install_failure
     }
+    val storage = code == "engine_storage" || code == "install_storage"
+    // v2.2.0 what to do about it, in words (the raw detail stays behind "Details")
+    val advice = when {
+        code == "engine_storage" && needBytes > 0 && freeBytes > 0 ->
+            stringResource(R.string.err_storage_detail, BuildProgress.size(context, needBytes), BuildProgress.size(context, freeBytes))
+        storage -> stringResource(R.string.err_storage_generic)
+        code == "engine_memory" -> stringResource(R.string.err_memory_detail)
+        else -> null
+    }
     Surface(color = c.errorContainer, contentColor = c.onErrorContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -351,8 +553,21 @@ private fun ErrorCard(code: String?, detail: String?) {
                 Spacer(Modifier.width(10.dp))
                 Text(stringResource(res), style = MaterialTheme.typography.titleSmall)
             }
+            if (advice != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(advice, style = MaterialTheme.typography.bodyMedium)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (storage) {
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }) { Text(stringResource(R.string.free_up_space)) }
+                }
+                if (!detail.isNullOrBlank()) TextButton(onClick = { expanded = !expanded }) { Text(stringResource(R.string.details)) }
+            }
             if (!detail.isNullOrBlank()) {
-                TextButton(onClick = { expanded = !expanded }) { Text(stringResource(R.string.details)) }
                 AnimatedVisibility(expanded) {
                     Text(detail, style = MaterialTheme.typography.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
                 }
