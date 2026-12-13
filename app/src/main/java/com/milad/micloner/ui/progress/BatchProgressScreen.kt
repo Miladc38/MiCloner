@@ -145,6 +145,9 @@ fun BatchProgressScreen(b: BatchState, onClose: () -> Unit) {
             else stringResource(R.string.batch_notif_title, b.current + 1, b.items.size),
             style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant,
         )
+        if (b.finished && b.notInstalledCount > 0) {
+            Text(stringResource(R.string.batch_not_installed_n, b.notInstalledCount), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        }
         AnimatedVisibility(waiting, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Surface(color = c.tertiaryContainer, shape = RoundedCornerShape(24.dp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -163,7 +166,7 @@ fun BatchProgressScreen(b: BatchState, onClose: () -> Unit) {
             itemsIndexed(b.items, key = { i, it -> "$i-${it.params.clonePackage}" }) { i, item ->
                 val top = if (i == 0) 24.dp else 8.dp
                 val bottom = if (i == b.items.lastIndex) 24.dp else 8.dp
-                ItemRow(item, i == b.current && !b.finished, RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+                ItemRow(item, i, i == b.current && !b.finished, b.finished, RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
             }
         }
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -210,7 +213,7 @@ private fun ItemIcon(item: CloneJobState, size: androidx.compose.ui.unit.Dp) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ItemRow(item: CloneJobState, active: Boolean, shape: RoundedCornerShape) {
+private fun ItemRow(item: CloneJobState, index: Int, active: Boolean, batchFinished: Boolean, shape: RoundedCornerShape) {
     val c = MaterialTheme.colorScheme
     val bg by animateColorAsState(if (active) c.secondaryContainer else c.surfaceContainerLow, spring(stiffness = 600f), label = "bg")
     Surface(color = bg, shape = shape, modifier = Modifier.fillMaxWidth()) {
@@ -228,9 +231,14 @@ private fun ItemRow(item: CloneJobState, active: Boolean, shape: RoundedCornerSh
                         Spacer(Modifier.height(4.dp))
                         val ctx = LocalContext.current
                         Text(
-                            listOfNotNull(stringResource(BuildProgress.stageRes(item)), BuildProgress.apkOf(ctx, item)).joinToString(" · "),
+                            BuildProgress.stageLine(ctx, item),
                             style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    // v2.2.1 built, install cancelled: not a failure; Install / Save right on the row once the queue is done
+                    JobPhase.NOT_INSTALLED -> {
+                        Text(stringResource(R.string.batch_item_not_installed), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        if (batchFinished) NotInstalledActions(item, index, onClose = null, compact = true)
                     }
                     else -> Text(
                         stringResource(
@@ -252,6 +260,7 @@ private fun ItemRow(item: CloneJobState, active: Boolean, shape: RoundedCornerSh
                         Icon(painterResource(R.drawable.ms_check), null, tint = c.onTertiary, modifier = Modifier.size(16.dp))
                     }
                     JobPhase.FAILED -> Icon(painterResource(R.drawable.ms_warning), null, tint = c.error)
+                    JobPhase.NOT_INSTALLED -> Icon(painterResource(R.drawable.ms_info), null, tint = c.onSurfaceVariant)
                     JobPhase.QUEUED -> Text(digits((item.params.index)), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
                     else -> Text(stringResource(R.string.notif_progress_sub, (item.progress * 100).toInt().coerceIn(0, 100)), style = MaterialTheme.typography.labelSmall, color = c.primary)
                 }

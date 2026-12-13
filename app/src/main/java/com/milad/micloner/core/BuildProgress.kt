@@ -56,7 +56,18 @@ object BuildProgress {
         return (done * 1000f / elapsed).toLong().takeIf { it > 0 }
     }
 
-    fun size(context: Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes)
+    /** v2.2.1 "71 MB" as one isolated unit, so it can't flip the order of a Persian sentence around it. */
+    fun size(context: Context, bytes: Long): String = com.milad.micloner.engine.TextBidi.isolate(Formatter.formatShortFileSize(context, bytes))
+
+    fun rtl(context: Context): Boolean =
+        context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+
+    /** v2.2.1 "stage · APK 2 of 3" / "label · stage": each piece isolated, line direction follows the UI language. */
+    fun line(context: Context, vararg parts: String?): String =
+        com.milad.micloner.engine.TextBidi.join(parts.filterNotNull(), rtl(context))
+
+    /** The stage in words + "APK n of m" for a split set, as one bidi-safe line. */
+    fun stageLine(context: Context, job: CloneJobState): String = line(context, context.getString(stageRes(job)), apkOf(context, job))
 
     /** The bar position to draw [now]: the real progress, eased forward through a long stage (never past its end). */
     fun shown(job: CloneJobState, now: Long = System.currentTimeMillis()): Float = when {

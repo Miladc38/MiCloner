@@ -1,7 +1,7 @@
 # Mi Cloner
 
 **Clone Android apps and customize everything — name, icon, version, device profile, data export/import.**
-Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.2.0**.
+Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.2.1**.
 
 Mi Cloner takes an installed app (or an APK / app bundle file), repackages it under a **new package name** and re-signs it on the phone itself, so a second copy installs next to the original with its own name, icon and data.
 
@@ -69,6 +69,13 @@ Mi Cloner takes an installed app (or an APK / app bundle file), repackages it un
 - Light / dark / AMOLED themes, dynamic color, 17 colour themes and your own; layout styles (spacing, corners, cards, grid or list); contrast levels (Standard / Medium / High or follow the phone), calm or expressive motion, Vazirmatn or the phone's font.
 - Fully right-to-left aware; Persian and English (follows the phone, selectable in the app).
 - Short, interruptible launch animation; launcher shortcuts; "What's new" sheet.
+
+### New in 2.2.1
+- **Cancelling the install isn't a failure:** if you press Cancel on Android's install dialog, the screen says the clone was built and offers **Close**, **Install** (opens the install dialog again with the APK already built — no rebuild) and **Save** (pick a place in the file manager; one `.apk`, or an `.apks` for split apps that Mi Cloner and SAI can open). The built files stay until the screen is closed. Batches show the same per item.
+- **Calmer building screen:** the stage chip is gone; the current stage in the list gently pulses (still with "Remove animations", slower with calm motion). Progress, speed and time left stay.
+- **Persian text in the right order:** speed ("۷۱ MB/ثانیه"), "APK ۲ از ۳", sizes and app names are bidi-isolated on the building screen, notification, Clones card, storage messages and the file-import dialog.
+- **Diagnostics:** a shared report lists the real error lines first (they could be cut off by a long log), hides framework asset/icon noise, and no longer counts a cancelled install as an error. "Free up space" in Settings no longer deletes the work folder of a build that is running.
+- **Fixed release key:** from this version on, release APKs built by CI are signed with one fixed key, so later versions install over it as updates.
 
 ### New in 2.2.0
 - **A new building screen:** soft light drifts behind the twin while it is made, in the theme's own colours (inspired by Morphe Manager's patcher backgrounds; original code). It is cheap by design — one tinted sprite per blob, ~30 fps, paused when the app is in the background — and rests with Android's "Remove animations" or the calm motion setting.

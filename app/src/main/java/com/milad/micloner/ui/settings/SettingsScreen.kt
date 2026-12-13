@@ -411,6 +411,7 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
 @androidx.compose.runtime.Composable
 private fun StorageCard() {
     val ctx = LocalContext.current
+    val graph = com.milad.micloner.ui.LocalGraph.current
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableStateOf(0) }
     var working by remember { mutableStateOf(false) }
@@ -429,7 +430,7 @@ private fun StorageCard() {
                 if (working) return@FilledTonalButton
                 working = true
                 scope.launch {
-                    val freed = withContext(Dispatchers.IO) { com.milad.micloner.core.StorageCleanup.freeUp(ctx) }
+                    val freed = withContext(Dispatchers.IO) { com.milad.micloner.core.StorageCleanup.freeUp(ctx, busy = graph.coordinator.isBusy) }
                     working = false; refresh++
                     Toast.makeText(ctx, ctx.getString(R.string.storage_freed, android.text.format.Formatter.formatShortFileSize(ctx, freed)), Toast.LENGTH_SHORT).show()
                 }

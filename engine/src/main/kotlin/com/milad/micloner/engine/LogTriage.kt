@@ -21,6 +21,10 @@ object LogTriage {
         // v1.4.0: Xiaomi-only framework paths (not in AOSP ActivityThread; logged for unrelated apps on Redmi/HyperOS) and
         // the MIUI long-screenshot service; ART thin-lock inflation warnings.
         "fail in deliverResultsIfNeeded", "LongScreenshotUtils", "Monitor::Inflate",
+        // v2.2.1: the framework freeing other apps' resources after the app list loads icons (hundreds of lines that
+        // pushed the real lines out of a shared report), HyperOS's icon customizer and its recycled-bitmap warning.
+        "ApkAssets: Deleting an ApkAssets object", "IconCustomizer", "Called getDensity() on a recycle()'d bitmap",
+        "HandWritingStubImpl",
     )
     private val LINE = Regex("""^\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+\s+([VDIWEF])\s+(.*)$""")
 
@@ -33,12 +37,13 @@ object LogTriage {
 
     private val HEAD = Regex("""^(\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+)\s+([VDIWEF])\s+([^:]*):""")
 
-    data class Result(val text: String, val errors: Int, val noiseHidden: Int)
+    data class Result(val text: String, val errors: Int, val noiseHidden: Int, val errorLines: List<String> = emptyList())
 
     /** Drops noise lines, marks real errors with "‼ ", and counts them. */
     fun filter(logcat: String): Result {
         var errors = 0; var noise = 0
         val sb = StringBuilder()
+        val errorLines = ArrayList<String>()
         // v1.3.2: a noise line's continuation (same time + pid + tid + tag, e.g. the stack trace HyperOS prints after
         // "debug Manslaughter problem") is noise too.
         var noiseKey: String? = null
@@ -49,10 +54,10 @@ object LogTriage {
             noiseKey = if (kind == Kind.NOISE) key else null
             when (kind) {
                 Kind.NOISE -> noise++
-                Kind.ERROR -> { errors++; sb.append("‼ ").append(l).append('\n') }
+                Kind.ERROR -> { errors++; sb.append("‼ ").append(l).append('\n'); if (errorLines.size < 60) errorLines += l }
                 Kind.INFO -> if (l.isNotEmpty()) sb.append(l).append('\n')
             }
         }
-        return Result(sb.toString(), errors, noise)
+        return Result(sb.toString(), errors, noise, errorLines)
     }
 }

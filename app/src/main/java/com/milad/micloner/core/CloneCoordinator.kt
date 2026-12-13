@@ -80,7 +80,11 @@ data class CloneParams(
     val tags: List<String> = emptyList(),
 )
 
-enum class JobPhase { QUEUED, BUILDING, INSTALLING, WAITING_USER, DONE, FAILED }
+/**
+ * v2.2.1 [NOT_INSTALLED]: the clone was built fine but the user pressed Cancel on the system's install dialog. Not a
+ * failure: the built APK(s) are kept until the screen is closed so "Install" and "Save" work without a rebuild.
+ */
+enum class JobPhase { QUEUED, BUILDING, INSTALLING, WAITING_USER, DONE, FAILED, NOT_INSTALLED }
 
 data class CloneJobState(
     val params: CloneParams,
@@ -106,7 +110,7 @@ data class CloneJobState(
     val needBytes: Long = 0L,
     val freeBytes: Long = 0L,
 ) {
-    val finished get() = phase == JobPhase.DONE || phase == JobPhase.FAILED
+    val finished get() = phase == JobPhase.DONE || phase == JobPhase.FAILED || phase == JobPhase.NOT_INSTALLED
 }
 
 /** v1.7.7 short build result of the code patches, shown on the progress screen and kept in the diagnostics. */
@@ -138,6 +142,8 @@ data class BatchState(
     val overall: Float get() = if (items.isEmpty()) 1f else items.sumOf { (if (it.finished) 1f else it.progress).toDouble() }.toFloat() / items.size
     val doneCount get() = items.count { it.phase == JobPhase.DONE }
     val failedCount get() = items.count { it.phase == JobPhase.FAILED }
+    /** v2.2.1 built, install cancelled by the user (Install / Save still possible). */
+    val notInstalledCount get() = items.count { it.phase == JobPhase.NOT_INSTALLED }
     val isSingle get() = items.size == 1
 }
 
@@ -177,6 +183,7 @@ class CloneCoordinator(private val graph: AppGraph) {
     fun startBatch(list: List<CloneParams>, kind: BatchKind) {
         if (list.isEmpty()) return
         running?.cancel()
+        dropKept() // v2.2.1 a new queue replaces the result screen that offered Install / Save
         _resumable.value = 0
         val items = list.map { CloneJobState(it, phase = JobPhase.QUEUED) }
         _batch.value = BatchState(kind, items, 0)
@@ -220,6 +227,7 @@ class CloneCoordinator(private val graph: AppGraph) {
     fun cancel() {
         running?.cancel(); running = null
         PendingConfirm.clear()
+        dropKept()
         _batch.value = null; _job.value = null
         graph.scope.launch(Dispatchers.IO) { clearQueue() }
     }
@@ -254,7 +262,75 @@ class CloneCoordinator(private val graph: AppGraph) {
     }
 
     fun clear() {
-        if (_batch.value?.finished != false) { _batch.value = null; _job.value = null }
+        if (_batch.value?.finished != false) { _batch.value = null; _job.value = null; dropKept() }
+    }
+
+    // ---- v2.2.1 built clones whose install the user cancelled ------------------------------------------------------
+
+    /** Everything needed to install an already-built clone again (no rebuild). */
+    private class Built(
+        val params: CloneParams,
+        val apks: List<File>,
+        val timings: Map<String, Long>,
+        val cachedAnalysis: Boolean,
+        val icon: Bitmap?,
+        val hasStub: Boolean,
+        val previousOptions: CloneOptions?,
+    )
+
+    /** clonePackage → its kept build (moved out of the work dir so launch cleanup leaves it alone). */
+    private val kept = java.util.concurrent.ConcurrentHashMap<String, Built>()
+
+    private val keptRoot get() = File(graph.context.cacheDir, StorageCleanup.KEPT)
+
+    /** Moves the built APKs into cache/kept/<pkg>-<n> (a rename on the same partition, no copy). */
+    private fun keepFiles(pkg: String, apks: List<File>): List<File> {
+        val dir = File(keptRoot, pkg + "-" + System.nanoTime()).apply { mkdirs() }
+        val moved = apks.map { f -> File(dir, f.name).also { t -> if (!f.renameTo(t)) { f.copyTo(t, overwrite = true); f.delete() } } }
+        apks.firstOrNull()?.parentFile?.let { runCatching { it.deleteRecursively() } }
+        return moved
+    }
+
+    private fun protectKept() {
+        StorageCleanup.inUse = kept.values.mapNotNull { it.apks.firstOrNull()?.parentFile?.absolutePath }.toSet()
+    }
+
+    private fun dropKept() {
+        val all = kept.values.toList(); kept.clear(); protectKept()
+        if (all.isNotEmpty()) graph.scope.launch(Dispatchers.IO) {
+            all.forEach { b -> runCatching { b.apks.firstOrNull()?.parentFile?.deleteRecursively() } }
+        }
+    }
+
+    /** The kept APKs of a built-but-not-installed clone (Save), or null. */
+    fun keptApks(clonePackage: String): List<File>? = kept[clonePackage]?.apks?.takeIf { l -> l.all { it.isFile } }
+
+    /** "Install": opens the system install dialog again for a clone that was built but not installed. */
+    fun installAgain(index: Int) {
+        val b = _batch.value ?: return
+        if (!b.finished) return
+        val item = b.items.getOrNull(index)?.takeIf { it.phase == JobPhase.NOT_INSTALLED } ?: return
+        val built = kept[item.params.clonePackage] ?: return
+        running?.cancel()
+        _batch.update { it?.copy(current = index, finished = false) }
+        running = graph.scope.launch {
+            try { installBuilt(index, built) }
+            finally { _batch.update { it?.copy(finished = true) } }
+        }
+    }
+
+    /** "Save": writes the built clone (.apk, or .apks for a split set) to [uri] picked with the system file picker. */
+    suspend fun saveBuilt(clonePackage: String, uri: android.net.Uri): Boolean = withContext(Dispatchers.IO) {
+        val apks = keptApks(clonePackage) ?: return@withContext false
+        runCatching {
+            graph.context.contentResolver.openOutputStream(uri, "wt")!!.use { out ->
+                com.milad.micloner.engine.BuiltCloneExport.write(apks, out.buffered(1 shl 16))
+            }
+            DiagnosticsLog.event(graph.context, "save", "$clonePackage: built clone saved (${apks.size} APK(s), ${apks.sumOf { it.length() } / 1024} KB)")
+        }.onFailure {
+            DiagnosticsLog.event(graph.context, "save", "$clonePackage: save failed: ${it.message}", it)
+            runCatching { android.provider.DocumentsContract.deleteDocument(graph.context.contentResolver, uri) }
+        }.isSuccess
     }
 
     /** Retry only the failed items of the last batch. */
@@ -477,25 +553,41 @@ class CloneCoordinator(private val graph: AppGraph) {
         val apks = outputs ?: return
         val pFinal = p
         val previousOptions = withContext(Dispatchers.IO) { graph.clones.clones.first().firstOrNull { it.clonePackage == pFinal.clonePackage }?.optionsJson?.let(CloneOptions::fromJson) }
-        setItem(i) { it.copy(params = pFinal, phase = JobPhase.INSTALLING, progress = 0.8f, stage = null, until = 0.95f, progressAt = System.currentTimeMillis()) }
-        val installStarted = System.currentTimeMillis()
         // v1.3.2 S14: keep the currently installed version for rollback (one copy per clone)
         if (pFinal.isUpdate && isInstalledNow(pFinal.clonePackage) && graph.settings.settings.first().keepRollback) {
             withContext(Dispatchers.IO) { runCatching { Rollback.save(graph, pFinal.clonePackage) }.onFailure { DiagnosticsLog.event(ctx, "rollback", "copy failed: ${it.message}", it) } }
         }
+        installBuilt(i, Built(pFinal, apks, timings, cachedAnalysis, iconBitmap, stub != null, previousOptions))
+    }
+
+    /**
+     * Installs a built clone and records it. v2.2.1: when the user cancels the system install dialog the clone is not
+     * failed: it becomes [JobPhase.NOT_INSTALLED] and its APKs are kept (Install again / Save); anything else that ends
+     * the install deletes them as before.
+     */
+    private suspend fun installBuilt(i: Int, b: Built) {
+        val ctx = graph.context
+        val pFinal = b.params
+        val opts = pFinal.options
+        setItem(i) {
+            it.copy(params = pFinal, phase = JobPhase.INSTALLING, progress = 0.8f, stage = null, until = 0.95f, progressAt = System.currentTimeMillis(),
+                errorCode = null, errorDetail = null)
+        }
+        val installStarted = System.currentTimeMillis()
+        var keep = false
         try {
-            installFlow(apks, pFinal.clonePackage).collect { st ->
+            installFlow(b.apks, pFinal.clonePackage).collect { st ->
                 when (st) {
                     is InstallState.Writing -> setItem(i) { it.copy(progress = 0.8f + st.fraction * 0.15f, progressAt = System.currentTimeMillis()) }
                     InstallState.WaitingForUser -> setItem(i) { it.copy(phase = JobPhase.WAITING_USER, progress = 0.95f) }
                     is InstallState.Success -> {
                         // v1.5.0 #80 build timings (engine steps + install) for Diagnostics
-                        BuildTimings.add(ctx, pFinal.clonePackage, pFinal.label, timings + ("install" to System.currentTimeMillis() - installStarted), cachedAnalysis)
-                        saveRecord(pFinal.copy(icon = iconBitmap, dataHelper = pFinal.dataHelper && stub != null))
+                        BuildTimings.add(ctx, pFinal.clonePackage, pFinal.label, b.timings + ("install" to System.currentTimeMillis() - installStarted), b.cachedAnalysis)
+                        saveRecord(pFinal.copy(icon = b.icon, dataHelper = pFinal.dataHelper && b.hasStub))
                         FollowUpPending.applied(ctx, pFinal.clonePackage)
-                        setItem(i) { it.copy(phase = JobPhase.DONE, progress = 1f, step = CloneStep.DONE) }
-                        val prevOpts = previousOptions
-                        if (pFinal.lock != null || opts.hideIcon || opts.pinShortcut) LockShortcuts.publish(ctx, pFinal.clonePackage, pFinal.label, iconBitmap)
+                        setItem(i) { it.copy(phase = JobPhase.DONE, progress = 1f, step = CloneStep.DONE, errorCode = null, errorDetail = null) }
+                        val prevOpts = b.previousOptions
+                        if (pFinal.lock != null || opts.hideIcon || opts.pinShortcut) LockShortcuts.publish(ctx, pFinal.clonePackage, pFinal.label, b.icon)
                         else LockShortcuts.remove(ctx, pFinal.clonePackage)
                         // v1.3 post-install options through Shizuku (never fails the clone)
                         if (opts.needsShizuku || prevOpts?.needsShizuku == true) graph.scope.launch(Dispatchers.IO) {
@@ -503,16 +595,36 @@ class CloneCoordinator(private val graph: AppGraph) {
                         }
                     }
                     is InstallState.Failure -> {
-                        val (code, raw) = st.message.split('|', limit = 2).let { it[0] to it.getOrNull(1) }
-                        DiagnosticsLog.event(ctx, "install", "${pFinal.clonePackage}: install failed: ${st.message}")
-                        fail(i, "install_$code", raw)
+                        val raw = st.message.split('|', limit = 2).getOrNull(1)
+                        if (com.milad.micloner.engine.InstallOutcome.isUserCancel(st.status, st.message)) {
+                            // v2.2.1: the user said no to the install dialog: built fine, nothing failed
+                            keep = true
+                            DiagnosticsLog.event(ctx, "install", "${pFinal.clonePackage}: install cancelled on the system dialog; built clone kept for Install / Save")
+                            setItem(i) { it.copy(phase = JobPhase.NOT_INSTALLED, progress = 1f, errorCode = "install_aborted", errorDetail = raw) }
+                        } else {
+                            DiagnosticsLog.event(ctx, "install", "${pFinal.clonePackage}: install failed: ${st.message}")
+                            fail(i, com.milad.micloner.engine.InstallOutcome.errorCode(st.message), raw)
+                        }
                     }
                 }
             }
         } finally {
             PendingConfirm.clear()
-            // v2.2.0 NonCancellable: a cancelled install still removes the built APKs
-            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { runCatching { apks.firstOrNull()?.parentFile?.deleteRecursively() } }
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                if (keep) {
+                    val already = kept[pFinal.clonePackage]?.takeIf { k -> k.apks == b.apks }
+                    if (already == null) {
+                        val moved = runCatching { keepFiles(pFinal.clonePackage, b.apks) }.getOrNull()
+                        if (moved != null) kept[pFinal.clonePackage] = Built(pFinal, moved, b.timings, b.cachedAnalysis, b.icon, b.hasStub, b.previousOptions)
+                    }
+                    protectKept()
+                } else {
+                    // v2.2.0 NonCancellable: a cancelled / failed / finished install still removes the built APKs
+                    kept.remove(pFinal.clonePackage)
+                    protectKept()
+                    runCatching { b.apks.firstOrNull()?.parentFile?.deleteRecursively() }
+                }
+            }
         }
     }
 

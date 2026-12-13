@@ -112,7 +112,10 @@ object DiagnosticsLog {
         val pm = c.packageManager
         val events = eventsText(c).takeLast(60_000)
         val triage = if (withLogcat) com.milad.micloner.engine.LogTriage.filter(logcat()) else null
-        val eventErrors = events.lineSequence().count { it.contains(" failed") || it.contains("Exception") && !it.startsWith("\t") && !it.startsWith(" ") }
+        // v2.2.1: the user cancelling the system install dialog (v2.2.0 logged it as "install failed: aborted") is not an error
+        val eventErrors = events.lineSequence().count {
+            (it.contains(" failed") || it.contains("Exception") && !it.startsWith("\t") && !it.startsWith(" ")) && !it.contains("install failed: aborted|")
+        }
         return buildString {
             append("=== Mi Cloner diagnostics ").append(now()).append(" ===\n")
             // v1.3.1: one line that says whether anything of ours went wrong
@@ -152,6 +155,12 @@ object DiagnosticsLog {
             if (triage != null) {
                 append("\n=== logcat (Mi Cloner process; ‼ = error) ===\n")
                 append("(").append(triage.noiseHidden).append(" system-noise lines hidden: zram, SELinux denials, vendor props, FramePredict, perf hooks)\n")
+                // v2.2.1: the error lines first, so a long log can't push them out of the (tail-cut) section
+                if (triage.errorLines.isNotEmpty()) {
+                    append("-- errors (").append(triage.errors).append(") --\n")
+                    triage.errorLines.forEach { append("‼ ").append(it).append('\n') }
+                    append("-- log tail --\n")
+                }
                 append(triage.text.takeLast(120_000))
             }
         }

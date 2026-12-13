@@ -68,7 +68,7 @@ class CloneService : Service() {
                 }
                 // v1.4.0: one success / failure notification per clone (when Mi Cloner isn't on screen), clone icon as large icon
                 b?.items?.forEach { it2 ->
-                    if (it2.finished && announced.add(it2.params.clonePackage + "#" + it2.phase) && !AppVisibility.visible && (b.isSingle || it2.phase == JobPhase.FAILED)) {
+                    if (it2.finished && announced.add(it2.params.clonePackage + "#" + it2.phase) && !AppVisibility.visible && (b.isSingle || it2.phase == JobPhase.FAILED || it2.phase == JobPhase.NOT_INSTALLED)) {
                         Notifications.postResult(this@CloneService, it2)
                     }
                 }
@@ -112,13 +112,13 @@ class CloneService : Service() {
         cur?.params?.let { p -> Notifications.largeIconFor(this, p)?.let { n.setLargeIcon(it) } }
         // v2.2.0: what the build is doing right now + time left, so a long game build never looks stuck
         val stage = cur?.takeIf { !it.finished && it.phase != JobPhase.QUEUED }?.let { j ->
-            listOfNotNull(getString(BuildProgress.stageRes(j)), BuildProgress.apkOf(this, j)).joinToString(" · ")
+            BuildProgress.stageLine(this, j)
         }
         val eta = cur?.let { j -> BuildProgress.etaText(this, BuildProgress.etaMs(j)) }
-        val text = if (b.isSingle) stage ?: cur?.params?.label else listOfNotNull(cur?.params?.label, stage).joinToString(" · ")
+        val text = if (b.isSingle) stage ?: cur?.params?.label?.let { BuildProgress.line(this, it) } else BuildProgress.line(this, cur?.params?.label, stage)
         return n.setContentTitle(title)
             .setContentText(text)
-            .setSubText(listOfNotNull(getString(R.string.notif_progress_sub, pct), eta).joinToString(" · "))
+            .setSubText(BuildProgress.line(this, getString(R.string.notif_progress_sub, pct), eta))
             .setProgress(1000, (b.overall * 1000).toInt(), false)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
     }

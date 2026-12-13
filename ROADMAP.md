@@ -112,6 +112,15 @@ APK: `dist/MiCloner-v1.2.1.apk` (same release key → installs over 1.2.0). Anal
 - New v150 keys in .micloner backups: uiContrast, uiMotion, uiFont, cloneSortDesc.
 - [ ] On-device pass (not device-tested).
 
+## v2.2.1 (2026-12-13) — versionCode 41
+- [x] Install cancelled ≠ build failed: `JobPhase.NOT_INSTALLED`, `InstallOutcome.isUserCancel` (STATUS_FAILURE_ABORTED / "INSTALL_FAILED_ABORTED" / "User rejected"; storage/conflict hints stay failures); built APKs moved to `cache/kept/` (protected from launch cleanup via `StorageCleanup.inUse`) until the screen is closed; result screen "Clone built · Install was cancelled" with Close / Install (`CloneCoordinator.installAgain`, same session flow, no rebuild) / Save (`ActivityResultContracts.CreateDocument`, `BuiltCloneExport`: .apk or stored-zip .apks readable by `BundleReader`); batch rows get Install / Save; neutral notification.
+- [x] Progress screen: stage pill removed (it overlapped during its cross-fade); current stage dot breathes (`rememberBreath`, animator scale 0 → still, calm motion → slower/shallower); stats card (progress / speed / time left) kept.
+- [x] Bidi: `TextBidi` (FSI/PDI isolates, RLM/LRM-led joins); `BuildProgress.size/line/stageLine`; fa `stage_apk_of` with LRI-isolated "APK"; placeholders isolated in speed, import progress/space, storage strings, notification titles, done/cancel/busy bodies.
+- [x] Diagnostics: report lists logcat error lines first; ApkAssets/IconCustomizer/recycled-bitmap/HandWriting noise hidden; old "install failed: aborted" events not counted as errors. Settings "Free up space" skips the work dir while a build runs (`freeUp(busy)`).
+- [x] CI: release signing from project variables (MC_KEYSTORE_B64 / MC_KEYSTORE_PASSWORD / MC_KEY_ALIAS / MC_KEY_PASSWORD, or a File-type MC_KEYSTORE_FILE), tag builds refuse to fall back to the debug key, apksigner prints the signer certificate.
+- [x] Tests: `V221Test` (install-cancel classification, bidi isolates, .apks export round-trip through `BundleReader.pickEntries`, log triage).
+- [ ] On-device pass (not device-tested).
+
 ## v2.2.0 (2026-12-13) — versionCode 40
 - [x] Engine (`engine/BuildPlanning.kt`): `CloneStage` (analyse / manifest / resources / code / native / write / sign) on every `CloneEvent.Progress` with `until`, APK index/count and total bytes; `ProgressPlan` size-weighted slots per APK + `creep` (eased progress inside a long stage) + `etaMs`.
 - [x] Engine: `SourceSet.order` (each APK read once; refuses two bases, foreign-package splits, duplicate split names, splits without a base); `Preflight` free-space check (`CloneRequest.freeBytes`); `CloneException.Kind.STORAGE / MEMORY` + `CloneErrors.classify` (ENOSPC / OOM anywhere in the cause chain); output dir removed on failure and cancellation; cancellation no longer reported as a parse error; more cancellation points inside an APK. Tests: `V220Test` (16).

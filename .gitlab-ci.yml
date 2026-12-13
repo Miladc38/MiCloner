@@ -34,12 +34,21 @@ build:
   script:
     - ./gradlew --no-daemon --stacktrace :engine:test
     - |
-      if [ -n "$MC_KEYSTORE_B64" ]; then
-        echo "$MC_KEYSTORE_B64" | base64 -d > /tmp/release.p12
+      # Release signing key from project CI/CD variables (never committed). MC_KEYSTORE_FILE may be a File-type
+      # variable (path to the base64 text or to the raw .p12); MC_KEYSTORE_B64 is the base64 of the .p12 as an env var.
+      rm -f /tmp/release.p12
+      if [ -n "$MC_KEYSTORE_FILE" ] && [ -f "$MC_KEYSTORE_FILE" ]; then
+        if base64 -d "$MC_KEYSTORE_FILE" > /tmp/release.p12 2>/dev/null && [ -s /tmp/release.p12 ]; then :; else cp "$MC_KEYSTORE_FILE" /tmp/release.p12; fi
+      elif [ -n "$MC_KEYSTORE_B64" ]; then
+        printf '%s' "$MC_KEYSTORE_B64" | base64 -d > /tmp/release.p12
+      fi
+      if [ -s /tmp/release.p12 ] && [ -n "$MC_KEYSTORE_PASSWORD" ] && [ -n "$MC_KEY_ALIAS" ]; then
         export MC_KEYSTORE_PATH=/tmp/release.p12
-        echo "Release keystore found in CI variables."
+        echo "Release keystore found in CI variables (alias $MC_KEY_ALIAS)."
+      elif [ -n "$CI_COMMIT_TAG" ]; then
+        echo "ERROR: tag build without a release keystore (MC_KEYSTORE_B64 / MC_KEYSTORE_PASSWORD / MC_KEY_ALIAS)."; exit 1
       else
-        echo "WARNING: No MC_KEYSTORE_B64 variable: the release APK will be signed with the debug key."
+        echo "WARNING: No release keystore in CI variables: the release APK will be signed with the debug key."
       fi
     - ./gradlew --no-daemon --stacktrace :app:assembleRelease
     - rm -f /tmp/release.p12
@@ -48,6 +57,9 @@ build:
       SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
       mkdir -p out && cp "$SRC" "out/$NAME"
       sha256sum "out/$NAME"
+      # signer certificate (public): the SHA-256 must stay the same across releases so they update over each other
+      APKSIGNER=$(ls -d $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+      "$APKSIGNER" verify --print-certs "out/$NAME" | grep -E "Signer #1 certificate (DN|SHA-256)" || true
       echo "APK_NAME=$NAME" > build.env
   artifacts:
     paths: [out/]

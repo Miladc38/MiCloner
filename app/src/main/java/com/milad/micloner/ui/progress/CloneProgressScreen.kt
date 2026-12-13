@@ -8,6 +8,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import kotlinx.coroutines.launch
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableFloatState
@@ -128,7 +130,9 @@ fun CloneProgressScreen(onClose: () -> Unit) {
     val p = state.params
     val done = state.phase == JobPhase.DONE
     val failed = state.phase == JobPhase.FAILED
-    val building = !done && !failed
+    // v2.2.1 built fine, the user cancelled the system install dialog: neutral, with Install again / Save
+    val notInstalled = state.phase == JobPhase.NOT_INSTALLED
+    val building = !done && !failed && !notInstalled
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val context = LocalContext.current
     var askCancel by remember { mutableStateOf(false) }
@@ -157,7 +161,7 @@ fun CloneProgressScreen(onClose: () -> Unit) {
         when {
             done -> BackdropMood.DONE
             failed -> BackdropMood.FAILED
-            state.phase == JobPhase.WAITING_USER || state.phase == JobPhase.QUEUED -> BackdropMood.IDLE
+            notInstalled || state.phase == JobPhase.WAITING_USER || state.phase == JobPhase.QUEUED -> BackdropMood.IDLE
             else -> BackdropMood.WORKING
         },
     )
@@ -204,7 +208,7 @@ fun CloneProgressScreen(onClose: () -> Unit) {
                 },
                 contentAlignment = Alignment.Center,
             ) {
-                if (!done && !failed) {
+                if (building) {
                     CircularWavyProgressIndicator(
                         progress = { shownProgress.floatValue },
                         modifier = Modifier.size(138.dp),
@@ -243,6 +247,7 @@ fun CloneProgressScreen(onClose: () -> Unit) {
                         JobPhase.WAITING_USER -> R.string.progress_waiting
                         JobPhase.DONE -> R.string.progress_done
                         JobPhase.FAILED -> R.string.progress_failed
+                        JobPhase.NOT_INSTALLED -> R.string.progress_built
                     }
                 ),
                 style = MaterialTheme.typography.headlineMedium,
@@ -273,15 +278,16 @@ fun CloneProgressScreen(onClose: () -> Unit) {
             LtrText(p.clonePackage)
         }
         if (building) {
-            Spacer(Modifier.height(14.dp))
-            StagePill(state)
-            Spacer(Modifier.height(14.dp))
+            // v2.2.1: the stage chip is gone (the stage list below says the same, without the overlapping cross-fade)
+            Spacer(Modifier.height(16.dp))
             BuildStats(state, shownProgress)
         }
         Spacer(Modifier.height(if (building) 16.dp else 28.dp))
 
         if (failed) {
             ErrorCard(state.errorCode, state.errorDetail, state.needBytes, state.freeBytes)
+        } else if (notInstalled) {
+            NotInstalledCard()
         } else {
             Steps(state)
         }
@@ -300,6 +306,7 @@ fun CloneProgressScreen(onClose: () -> Unit) {
                         Text(stringResource(R.string.open_clone))
                     }
                 }
+                notInstalled -> NotInstalledActions(state, index = 0, onClose = { graph.coordinator.clear(); onClose() })
                 failed -> {
                     OutlinedButton(onClick = { graph.coordinator.clear(); onClose() }, shape = CircleShape) { Text(stringResource(R.string.done)) }
                     Button(onClick = { graph.coordinator.start(p) }, shape = CircleShape) {
@@ -367,36 +374,15 @@ internal fun rememberShownProgress(job: CloneJobState): MutableFloatState {
             val target = BuildProgress.shown(j)
             shown.floatValue = when (j.phase) {
                 JobPhase.FAILED -> shown.floatValue
-                JobPhase.DONE -> shown.floatValue + (1f - shown.floatValue) * 0.2f
+                JobPhase.DONE, JobPhase.NOT_INSTALLED -> shown.floatValue + (1f - shown.floatValue) * 0.2f
                 else -> maxOf(shown.floatValue, shown.floatValue + (target - shown.floatValue) * 0.16f)
             }
             // settled: stop ticking (a retry is a new build → new key → a fresh loop)
-            if (j.phase == JobPhase.FAILED || (j.phase == JobPhase.DONE && shown.floatValue > 0.999f)) break
+            if (j.phase == JobPhase.FAILED || ((j.phase == JobPhase.DONE || j.phase == JobPhase.NOT_INSTALLED) && shown.floatValue > 0.999f)) break
             delay(33)
         }
     }
     return shown
-}
-
-/** v2.2.0 what is happening right now: "Writing the APK · APK 2 of 5", cross-fading between stages. */
-@Composable
-private fun StagePill(job: CloneJobState) {
-    val c = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val text = listOfNotNull(stringResource(BuildProgress.stageRes(job)), BuildProgress.apkOf(context, job)).joinToString(" · ")
-    Surface(color = c.secondaryContainer.copy(alpha = 0.78f), contentColor = c.onSecondaryContainer, shape = CircleShape) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            val pulse = rememberInfiniteTransition(label = "pulse")
-            val a by pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "a")
-            Box(Modifier.size(7.dp).graphicsLayer { alpha = a }.clip(CircleShape).background(c.primary))
-            Spacer(Modifier.width(9.dp))
-            AnimatedContent(
-                targetState = text,
-                transitionSpec = { (fadeIn(tween(220)) + slideInVertically { it / 2 }).togetherWith(fadeOut(tween(120)) + slideOutVertically { -it / 2 }) },
-                label = "stage",
-            ) { t -> Text(t, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
-        }
-    }
 }
 
 /** v2.2.0 progress · speed · time left, refreshed once a second (time left smoothed so it doesn't jump around). */
@@ -490,7 +476,18 @@ private fun Steps(job: CloneJobState) {
                     spring(stiffness = 800f), label = "dot",
                 )
                 Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(22.dp).clip(CircleShape).background(dot), contentAlignment = Alignment.Center) {
+                    // v2.2.1 the current stage breathes gently (still with "Remove animations", slower with calm motion)
+                    val breath = if (active && job.phase != JobPhase.DONE) rememberBreath() else null
+                    Box(
+                        Modifier.size(22.dp)
+                            .graphicsLayer {
+                                val b = breath?.value ?: 1f
+                                scaleX = 0.9f + 0.1f * b; scaleY = 0.9f + 0.1f * b
+                                alpha = 0.55f + 0.45f * b
+                            }
+                            .clip(CircleShape).background(dot),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         if (reached) Icon(painterResource(R.drawable.ms_check), null, tint = c.onTertiary, modifier = Modifier.size(14.dp))
                         else if (active) Box(Modifier.size(8.dp).clip(CircleShape).background(c.onPrimary))
                     }
@@ -501,7 +498,7 @@ private fun Steps(job: CloneJobState) {
                         color = if (reached || active) c.onSurface else c.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    if (active) BuildProgress.apkOf(context, job)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant) }
+                    if (active) BuildProgress.apkOf(context, job)?.let { Text(BuildProgress.line(context, it), style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant, maxLines = 1) }
                 }
             }
         }
@@ -572,6 +569,114 @@ private fun ErrorCard(code: String?, detail: String?, needBytes: Long = 0L, free
                     Text(detail, style = MaterialTheme.typography.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
                 }
             }
+        }
+    }
+}
+
+/**
+ * v2.2.1 a slow 0→1→0 breath for the current stage's dot. Android's "Remove animations" (animator scale 0) keeps it
+ * still at full strength; the calm motion setting breathes slower and shallower. Read the value only in a draw /
+ * graphicsLayer lambda so the row does not recompose per frame.
+ */
+@Composable
+internal fun rememberBreath(): androidx.compose.runtime.State<Float> {
+    val context = LocalContext.current
+    val calm = com.milad.micloner.ui.theme.LocalMiAppearance.current.motion == "standard"
+    val still = remember(context) {
+        runCatching { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) == 0f
+    }
+    val v = remember { mutableStateOf(1f) }
+    if (still) return v
+    val t = rememberInfiniteTransition(label = "breath")
+    val a = t.animateFloat(
+        initialValue = if (calm) 0.45f else 0.2f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(if (calm) 1500 else 950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breathValue",
+    )
+    return a
+}
+
+/** v2.2.1 built fine, install cancelled: a calm card (not an error) that says what can be done next. */
+@Composable
+private fun NotInstalledCard() {
+    val c = MaterialTheme.colorScheme
+    Surface(color = c.secondaryContainer.copy(alpha = 0.85f), contentColor = c.onSecondaryContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ms_info), null, Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(R.string.err_install_aborted), style = MaterialTheme.typography.titleSmall)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.install_cancelled_hint), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/**
+ * v2.2.1 Close · Install · Save for a clone that was built but not installed. Install opens the system dialog again
+ * with the APK(s) already built; Save asks where to put the file (system file picker) and writes .apk / .apks there.
+ */
+@Composable
+internal fun NotInstalledActions(job: CloneJobState, index: Int, onClose: (() -> Unit)?, compact: Boolean = false) {
+    val graph = LocalGraph.current
+    val context = LocalContext.current
+    val c = MaterialTheme.colorScheme
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val pkg = job.params.clonePackage
+    var saving by remember(pkg) { mutableStateOf(false) }
+    val onPicked: (android.net.Uri?) -> Unit = { uri ->
+        if (uri != null) {
+            saving = true
+            scope.launch {
+                val ok = graph.coordinator.saveBuilt(pkg, uri)
+                saving = false
+                val name = graph.coordinator.keptApks(pkg)?.let { com.milad.micloner.engine.BuiltCloneExport.fileName(job.params.label, it) } ?: job.params.label
+                android.widget.Toast.makeText(
+                    context,
+                    if (ok) context.getString(R.string.save_clone_done, name) else context.getString(R.string.save_clone_failed),
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+    val saveApk = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/vnd.android.package-archive"), onPicked,
+    )
+    val saveApks = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream"), onPicked,
+    )
+    val save: () -> Unit = {
+        val apks = graph.coordinator.keptApks(pkg)
+        if (apks == null) {
+            android.widget.Toast.makeText(context, R.string.save_clone_gone, android.widget.Toast.LENGTH_LONG).show()
+        } else {
+            val name = com.milad.micloner.engine.BuiltCloneExport.fileName(job.params.label, apks)
+            runCatching { if (apks.size <= 1) saveApk.launch(name) else saveApks.launch(name) }
+        }
+    }
+    val install: () -> Unit = {
+        if (graph.coordinator.keptApks(pkg) == null) android.widget.Toast.makeText(context, R.string.save_clone_gone, android.widget.Toast.LENGTH_LONG).show()
+        else graph.coordinator.installAgain(index)
+    }
+    if (compact) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = install, enabled = !saving) { Text(stringResource(R.string.action_install)) }
+            TextButton(onClick = save, enabled = !saving) { Text(stringResource(if (saving) R.string.saving_clone else R.string.save)) }
+        }
+        return
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onClose != null) OutlinedButton(onClick = onClose, shape = CircleShape, enabled = !saving) { Text(stringResource(R.string.close)) }
+        Button(onClick = install, shape = CircleShape, enabled = !saving) {
+            Icon(painterResource(R.drawable.ms_system_update), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.action_install))
+        }
+        FilledTonalButton(onClick = save, shape = CircleShape, enabled = !saving) {
+            if (saving) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.onSecondaryContainer)
+            else Icon(painterResource(R.drawable.ms_download), null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(if (saving) R.string.saving_clone else R.string.save))
         }
     }
 }

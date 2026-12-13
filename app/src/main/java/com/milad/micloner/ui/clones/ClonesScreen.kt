@@ -279,7 +279,7 @@ fun ClonesScreen(onPickApp: () -> Unit, onSelectionMode: (Boolean) -> Unit = {})
                             if (cur != null && !cur.finished && cur.phase != com.milad.micloner.core.JobPhase.QUEUED) {
                                 val ctx = androidx.compose.ui.platform.LocalContext.current
                                 Text(
-                                    listOfNotNull(stringResource(com.milad.micloner.core.BuildProgress.stageRes(cur)), com.milad.micloner.core.BuildProgress.apkOf(ctx, cur)).joinToString(" · "),
+                                    com.milad.micloner.core.BuildProgress.stageLine(ctx, cur),
                                     color = c.onTertiaryContainer.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall, maxLines = 1,
                                 )
                             }

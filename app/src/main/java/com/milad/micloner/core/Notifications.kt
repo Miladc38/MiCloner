@@ -80,6 +80,18 @@ object Notifications {
     fun postResult(context: Context, job: CloneJobState) {
         val ok = job.phase == JobPhase.DONE
         val p = job.params
+        if (job.phase == JobPhase.NOT_INSTALLED) {
+            // v2.2.1 built fine, the user cancelled the install dialog: a neutral note, not a red failure
+            val n = base(context, CH_UPDATES)
+                .setContentTitle(context.getString(R.string.notif_clone_built_title, p.label))
+                .setContentText(context.getString(R.string.notif_clone_built_body))
+                .setContentIntent(openApp(context, OPEN_PROGRESS, 9 + (p.clonePackage.hashCode() and 0xff)))
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setAutoCancel(true)
+            largeIconFor(context, p)?.let { n.setLargeIcon(it) }
+            post(context, ID_RESULT_BASE + (p.clonePackage.hashCode() and 0x3ff), n)
+            return
+        }
         if (ok) iconCache.remove(p.clonePackage) // pick up the installed clone's real icon
         val b = base(context, CH_UPDATES)
             .setColor(if (ok) 0xFF1E8E3E.toInt() else 0xFFD93025.toInt())
