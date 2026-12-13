@@ -71,6 +71,28 @@ object RootDetectionNeuter {
         // repackaging / tamper / integrity-compromised (true == tampered)
         "istampered", "detecttamper", "checktamper", "istamperdetected", "isrepackaged", "detectrepackaging",
         "isrepackage", "isintegritycompromised", "isappmodified", "isapptampered", "issignaturetampered",
+        "isresigned", "detectresign", "issignaturemismatch", "checksignaturemismatch", "isapkmodified",
+        "detectpatch", "isrepacked",
+        // extra root / su / magisk / alt-su managers (true == rooted/present)
+        "checkrootmethod4", "checksu", "suavailable", "canexecutesu", "ismagisk", "detectmagisk",
+        "checkmagiskapp", "ismagiskmanagerinstalled", "isbusyboxinstalled", "iskernelsu", "isapatch",
+        "checkforrootpackages", "checkrootingbinaries", "detectrootingapps", "detectsu",
+        // extra emulator / virtual-device (true == emulator)
+        "checkqemu", "isqemu", "detectqemufiles", "isgenymotion", "isbluestacks", "isnox",
+        "isprobablyemulator", "isvirtualdevice", "detectvirtualenvironment", "isrunninginvm", "checkemulatorprops",
+        // extra Frida / native-hook / memory-patch (true == hooked/present)
+        "detectfridaport", "checkfridaport", "scanfridalibrary", "detectgadget", "isfridagadget",
+        "detectmemoryhook", "isnativehooked", "detectptrace", "ismemorypatched", "detectsubstratehook",
+        "checknamedpipe", "scanproximaps",
+        // extra Xposed / LSPosed / EdXposed (true == present)
+        "isxposedpresent", "detectxposedmodules", "checkxposedbridge", "isedxposed", "islsposed", "detectlsposed",
+        // extra debugger / anti-debug (true == debugged)
+        "istracerpidset", "checktracerpid", "detecttracerpid", "detectjdwp",
+        // VPN / proxy (true == VPN/proxy in use — a common client-side block)
+        "isvpnactive", "isvpnconnected", "isusingvpn", "isvpnenabled", "detectvpn", "checkvpn",
+        "isproxyset", "isproxyenabled", "isusingproxy", "detectproxy", "ishttpproxy",
+        // ADB / USB debugging (true == enabled)
+        "isadbenabled", "isusbdebuggingenabled", "isadbactive", "checkadb",
     )
 
     private fun simpleName(m: Method): String = m.name.lowercase()
