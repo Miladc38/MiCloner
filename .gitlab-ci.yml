@@ -5,7 +5,7 @@ variables:
   ANDROID_HOME: "/opt/android-sdk"
   ANDROID_SDK_ROOT: "/opt/android-sdk"
   GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle-home"
-  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx4g"
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Xmx512m"
 
 build:
   stage: build
@@ -24,12 +24,15 @@ build:
     - wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/clt.zip
     - unzip -q /tmp/clt.zip -d $ANDROID_HOME/cmdline-tools && mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
     - export SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
-    - yes | $SDKM --licenses > /dev/null || true
-    - yes | $SDKM "platform-tools" "platforms;android-35" "platforms;android-37.2" "build-tools;35.0.0" "build-tools;36.0.0" > /dev/null
+    # `yes` dies with SIGPIPE (141) once sdkmanager stops reading; under pipefail that failed the job.
+    - (yes || true) | $SDKM --licenses > /dev/null
+    - (yes || true) | $SDKM --install "platform-tools" "platforms;android-35" "platforms;android-37.2" "build-tools;35.0.0" "build-tools;36.0.0" "build-tools;37.0.0" > /tmp/sdkm.log 2>&1 || { tail -n 60 /tmp/sdkm.log; exit 1; }
+    - grep -iE "error|warning" /tmp/sdkm.log || true
+    - test -d "$ANDROID_HOME/platforms/android-37.2" || { echo "platforms;android-37.2 missing"; exit 1; }
     - echo "sdk.dir=$ANDROID_HOME" > local.properties
     - chmod +x gradlew
   script:
-    - ./gradlew :engine:test
+    - ./gradlew --no-daemon --stacktrace :engine:test
     - |
       if [ -n "$MC_KEYSTORE_B64" ]; then
         echo "$MC_KEYSTORE_B64" | base64 -d > /tmp/release.p12
@@ -38,7 +41,7 @@ build:
       else
         echo "WARNING: No MC_KEYSTORE_B64 variable: the release APK will be signed with the debug key."
       fi
-    - ./gradlew :app:assembleRelease
+    - ./gradlew --no-daemon --stacktrace :app:assembleRelease
     - rm -f /tmp/release.p12
     - |
       if [ -n "$CI_COMMIT_TAG" ]; then NAME="MiCloner-${CI_COMMIT_TAG}.apk"; else NAME="MiCloner-${CI_COMMIT_SHORT_SHA}.apk"; fi
