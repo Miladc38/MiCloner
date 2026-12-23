@@ -83,6 +83,19 @@ fun DiagnosticsScreen(onBack: () -> Unit, onCloneProbe: (com.milad.micloner.ui.E
     var withLogcat by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var builds by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    // v2.3.5 "Save to file": the same report as Share, written to a .txt the user picks (Downloads, SD card …)
+    var pendingSave by remember { mutableStateOf<String?>(null) }
+    val saveLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        val text = pendingSave; pendingSave = null
+        if (uri != null && text != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null }.getOrDefault(false)
+            }
+            Toast.makeText(context, if (ok) R.string.diag_saved else R.string.diag_save_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     LaunchedEffect(version) {
         withContext(Dispatchers.IO) {
@@ -139,6 +152,21 @@ fun DiagnosticsScreen(onBack: () -> Unit, onCloneProbe: (com.milad.micloner.ui.E
                             Icon(painterResource(R.drawable.ms_content_copy), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.diag_copy))
                         }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    FilledTonalButton(enabled = !busy, shape = CircleShape, onClick = {
+                        busy = true
+                        scope.launch {
+                            val text = withContext(Dispatchers.IO) { DiagnosticsLog.report(context, graph, withLogcat) }
+                            busy = false
+                            pendingSave = text
+                            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                            runCatching { saveLauncher.launch("MiCloner-report-$stamp.txt") }
+                                .onFailure { pendingSave = null; Toast.makeText(context, R.string.diag_save_failed, Toast.LENGTH_SHORT).show() }
+                        }
+                    }) {
+                        Icon(painterResource(R.drawable.ms_download), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.diag_save))
                     }
                 }
 

@@ -159,6 +159,12 @@ class CloneCoordinator(private val graph: AppGraph) {
     /** The item currently running (or the last one), for the single-clone hero screen. */
     val job: StateFlow<CloneJobState?> = _job.asStateFlow()
     private var running: Job? = null
+    /**
+     * v2.3.5 multi-clone batches build EVERY clone first and only then show the install dialogs, one after another
+     * (same dialogs as before). While true, [run] keeps each built clone in [pendingInstalls] instead of installing it.
+     */
+    @Volatile private var buildAllFirst = false
+    private val pendingInstalls = java.util.Collections.synchronizedList(mutableListOf<Pair<Int, Built>>())
 
     val isBusy: Boolean get() = _batch.value?.finished == false
 
@@ -186,8 +192,11 @@ class CloneCoordinator(private val graph: AppGraph) {
 
     fun start(params: CloneParams) = startBatch(listOf(params), if (params.isUpdate) BatchKind.UPDATE else BatchKind.CREATE)
 
-    fun startBatch(list: List<CloneParams>, kind: BatchKind) {
-        if (list.isEmpty()) return
+    fun startBatch(list0: List<CloneParams>, kind: BatchKind) {
+        if (list0.isEmpty()) return
+        // v2.3.5 clones run (and are listed) from number 1 upward; clones of different apps stay grouped per app
+        val apps = list0.map { it.sourcePackage }.distinct()
+        val list = list0.sortedWith(compareBy<CloneParams>({ apps.indexOf(it.sourcePackage) }, { it.index }))
         running?.cancel()
         dropKept() // v2.2.1 a new queue replaces the result screen that offered Install / Save
         _resumable.value = 0
@@ -197,41 +206,70 @@ class CloneCoordinator(private val graph: AppGraph) {
         runCatching {
             ContextCompat.startForegroundService(graph.context, Intent(graph.context, CloneService::class.java))
         }
+        buildAllFirst = list.size > 1
+        pendingInstalls.clear()
         running = graph.scope.launch {
-            withContext(Dispatchers.IO) { persist(kind, list) }
-            for (i in list.indices) {
-                _batch.update { it?.copy(current = i) }
-                val now = System.currentTimeMillis()
-                val bytes = withContext(Dispatchers.IO) { list[i].sourceApks.sumOf { runCatching { it.length() }.getOrDefault(0L) } }
-                setItem(i) { it.copy(phase = JobPhase.BUILDING, startedAt = now, progressAt = now, bytesTotal = bytes) }
-                try {
-                    run(i, list[i])
-                } catch (c: CancellationException) {
-                    throw c
-                } catch (oom: OutOfMemoryError) {
-                    // v2.2.0: was unreachable behind `catch (t: Throwable)`; now its own, actionable message
-                    DiagnosticsLog.event(graph.context, "build", "${list[i].clonePackage}: out of memory", oom)
-                    setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = "engine_memory", errorDetail = "out of memory") }
-                } catch (t: Throwable) {
-                    val code = when {
-                        com.milad.micloner.engine.CloneErrors.isNoSpace(t) -> "engine_storage"
-                        com.milad.micloner.engine.CloneErrors.isOutOfMemory(t) -> "engine_memory"
-                        else -> "engine_io"
+            try {
+                withContext(Dispatchers.IO) { persist(kind, list) }
+                for (i in list.indices) {
+                    _batch.update { it?.copy(current = i) }
+                    val now = System.currentTimeMillis()
+                    val bytes = withContext(Dispatchers.IO) { list[i].sourceApks.sumOf { runCatching { it.length() }.getOrDefault(0L) } }
+                    setItem(i) { it.copy(phase = JobPhase.BUILDING, startedAt = now, progressAt = now, bytesTotal = bytes) }
+                    try {
+                        run(i, list[i])
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (oom: OutOfMemoryError) {
+                        // v2.2.0: was unreachable behind `catch (t: Throwable)`; now its own, actionable message
+                        DiagnosticsLog.event(graph.context, "build", "${list[i].clonePackage}: out of memory", oom)
+                        setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = "engine_memory", errorDetail = "out of memory") }
+                    } catch (t: Throwable) {
+                        val code = when {
+                            com.milad.micloner.engine.CloneErrors.isNoSpace(t) -> "engine_storage"
+                            com.milad.micloner.engine.CloneErrors.isOutOfMemory(t) -> "engine_memory"
+                            else -> "engine_io"
+                        }
+                        setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = code, errorDetail = t.message) }
                     }
-                    setItem(i) { it.copy(phase = JobPhase.FAILED, errorCode = code, errorDetail = t.message) }
+                    // Remaining work survives a process death (resume card on next start). v2.3.5: while building everything
+                    // first, nothing is installed yet, so the whole list stays resumable until its install phase.
+                    if (!buildAllFirst) withContext(Dispatchers.IO) { persist(kind, list.subList(i + 1, list.size)) }
                 }
-                // Remaining work survives a process death (resume card on next start).
-                withContext(Dispatchers.IO) { persist(kind, list.subList(i + 1, list.size)) }
+                // v2.3.5 phase 2: every clone is built; now the install dialogs, one after another, in queue order.
+                if (buildAllFirst) {
+                    buildAllFirst = false
+                    val toInstall = synchronized(pendingInstalls) { pendingInstalls.sortedBy { it.first }.also { pendingInstalls.clear() } }
+                    for ((n, entry) in toInstall.withIndex()) {
+                        val (idx, built) = entry
+                        _batch.update { it?.copy(current = idx) }
+                        try {
+                            installBuilt(idx, built, installOnly = true)
+                        } catch (c: CancellationException) {
+                            throw c
+                        } catch (t: Throwable) {
+                            DiagnosticsLog.event(graph.context, "install", "${built.params.clonePackage}: install error", t)
+                            setItem(idx) { it.copy(phase = JobPhase.FAILED, errorCode = "install_failure", errorDetail = t.message) }
+                        }
+                        withContext(Dispatchers.IO) { persist(kind, toInstall.drop(n + 1).map { it.second.params }) }
+                    }
+                }
+                _batch.update { it?.copy(finished = true) }
+                withContext(Dispatchers.IO) { clearQueue() }
+                graph.updates.refreshAsync()
+            } finally {
+                if (running === coroutineContext[Job]) {
+                    buildAllFirst = false
+                    pendingInstalls.clear()
+                }
             }
-            _batch.update { it?.copy(finished = true) }
-            withContext(Dispatchers.IO) { clearQueue() }
-            graph.updates.refreshAsync()
         }
     }
 
 
     fun cancel() {
         running?.cancel(); running = null
+        buildAllFirst = false; pendingInstalls.clear()
         PendingConfirm.clear()
         dropKept()
         _batch.value = null; _job.value = null
@@ -320,7 +358,7 @@ class CloneCoordinator(private val graph: AppGraph) {
         running?.cancel()
         _batch.update { it?.copy(current = index, finished = false) }
         running = graph.scope.launch {
-            try { installBuilt(index, built) }
+            try { installBuilt(index, built, installOnly = true) }
             finally { _batch.update { it?.copy(finished = true) } }
         }
     }
@@ -563,7 +601,21 @@ class CloneCoordinator(private val graph: AppGraph) {
         if (pFinal.isUpdate && isInstalledNow(pFinal.clonePackage) && graph.settings.settings.first().keepRollback) {
             withContext(Dispatchers.IO) { runCatching { Rollback.save(graph, pFinal.clonePackage) }.onFailure { DiagnosticsLog.event(ctx, "rollback", "copy failed: ${it.message}", it) } }
         }
-        installBuilt(i, Built(pFinal, apks, timings, cachedAnalysis, iconBitmap, stub != null, previousOptions))
+        val built = Built(pFinal, apks, timings, cachedAnalysis, iconBitmap, stub != null, previousOptions)
+        if (buildAllFirst) {
+            // v2.3.5: keep it (out of the work dir, safe from cleanup) and move on to building the next clone; it waits
+            // in the queue at "built" until the install phase shows its system dialog.
+            val moved = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { runCatching { keepFiles(pFinal.clonePackage, apks) }.getOrNull() }
+            if (moved != null) {
+                val k = Built(pFinal, moved, timings, cachedAnalysis, iconBitmap, stub != null, previousOptions)
+                kept[pFinal.clonePackage] = k
+                protectKept()
+                pendingInstalls.add(i to k)
+                setItem(i) { it.copy(params = pFinal, phase = JobPhase.QUEUED, progress = 0.8f, stage = null, progressAt = System.currentTimeMillis()) }
+                return
+            }
+        }
+        installBuilt(i, built)
     }
 
     /**
@@ -571,47 +623,61 @@ class CloneCoordinator(private val graph: AppGraph) {
      * failed: it becomes [JobPhase.NOT_INSTALLED] and its APKs are kept (Install again / Save); anything else that ends
      * the install deletes them as before.
      */
-    private suspend fun installBuilt(i: Int, b: Built) {
+    /** @param installOnly v2.3.5 the clone was built earlier (batch install phase): its bar shows the install alone, 0 to 100%. */
+    private suspend fun installBuilt(i: Int, b: Built, installOnly: Boolean = false) {
         val ctx = graph.context
         val pFinal = b.params
         val opts = pFinal.options
+        val base = if (installOnly) 0f else 0.8f
+        val span = if (installOnly) 0.95f else 0.15f
         setItem(i) {
-            it.copy(params = pFinal, phase = JobPhase.INSTALLING, progress = 0.8f, stage = null, until = 0.95f, progressAt = System.currentTimeMillis(),
+            it.copy(params = pFinal, phase = JobPhase.INSTALLING, progress = base, stage = null, until = base + span, progressAt = System.currentTimeMillis(),
                 errorCode = null, errorDetail = null)
         }
         val installStarted = System.currentTimeMillis()
         var keep = false
+        suspend fun onInstalled() {
+            // v1.5.0 #80 build timings (engine steps + install) for Diagnostics
+            BuildTimings.add(ctx, pFinal.clonePackage, pFinal.label, b.timings + ("install" to System.currentTimeMillis() - installStarted), b.cachedAnalysis)
+            saveRecord(pFinal.copy(icon = b.icon, dataHelper = pFinal.dataHelper && b.hasStub))
+            // v2.3.0 seen installed on this phone: an uninstall from outside Mi Cloner now removes it from the list
+            CloneAutoRemove.markInstalled(ctx, pFinal.clonePackage)
+            FollowUpPending.applied(ctx, pFinal.clonePackage)
+            setItem(i) { it.copy(phase = JobPhase.DONE, progress = 1f, step = CloneStep.DONE, errorCode = null, errorDetail = null) }
+            val prevOpts = b.previousOptions
+            if (pFinal.lock != null || opts.hideIcon || opts.pinShortcut) LockShortcuts.publish(ctx, pFinal.clonePackage, pFinal.label, b.icon)
+            else LockShortcuts.remove(ctx, pFinal.clonePackage)
+            // v1.3 post-install options through Shizuku (never fails the clone)
+            if (opts.needsShizuku || prevOpts?.needsShizuku == true) graph.scope.launch(Dispatchers.IO) {
+                PostInstall.apply(graph, pFinal.clonePackage, pFinal.sourcePackage, opts, prevOpts)
+            }
+        }
         try {
             installFlow(b.apks, pFinal.clonePackage).collect { st ->
                 when (st) {
-                    is InstallState.Writing -> setItem(i) { it.copy(progress = 0.8f + st.fraction * 0.15f, progressAt = System.currentTimeMillis()) }
+                    is InstallState.Writing -> setItem(i) { it.copy(progress = base + st.fraction * span, progressAt = System.currentTimeMillis()) }
                     InstallState.WaitingForUser -> setItem(i) { it.copy(phase = JobPhase.WAITING_USER, progress = 0.95f) }
-                    is InstallState.Success -> {
-                        // v1.5.0 #80 build timings (engine steps + install) for Diagnostics
-                        BuildTimings.add(ctx, pFinal.clonePackage, pFinal.label, b.timings + ("install" to System.currentTimeMillis() - installStarted), b.cachedAnalysis)
-                        saveRecord(pFinal.copy(icon = b.icon, dataHelper = pFinal.dataHelper && b.hasStub))
-                        // v2.3.0 seen installed on this phone: an uninstall from outside Mi Cloner now removes it from the list
-                        CloneAutoRemove.markInstalled(ctx, pFinal.clonePackage)
-                        FollowUpPending.applied(ctx, pFinal.clonePackage)
-                        setItem(i) { it.copy(phase = JobPhase.DONE, progress = 1f, step = CloneStep.DONE, errorCode = null, errorDetail = null) }
-                        val prevOpts = b.previousOptions
-                        if (pFinal.lock != null || opts.hideIcon || opts.pinShortcut) LockShortcuts.publish(ctx, pFinal.clonePackage, pFinal.label, b.icon)
-                        else LockShortcuts.remove(ctx, pFinal.clonePackage)
-                        // v1.3 post-install options through Shizuku (never fails the clone)
-                        if (opts.needsShizuku || prevOpts?.needsShizuku == true) graph.scope.launch(Dispatchers.IO) {
-                            PostInstall.apply(graph, pFinal.clonePackage, pFinal.sourcePackage, opts, prevOpts)
-                        }
-                    }
+                    is InstallState.Success -> onInstalled()
                     is InstallState.Failure -> {
                         val raw = st.message.split('|', limit = 2).getOrNull(1)
-                        if (com.milad.micloner.engine.InstallOutcome.isUserCancel(st.status, st.message)) {
-                            // v2.2.1: the user said no to the install dialog: built fine, nothing failed
-                            keep = true
-                            DiagnosticsLog.event(ctx, "install", "${pFinal.clonePackage}: install cancelled on the system dialog; built clone kept for Install / Save")
-                            setItem(i) { it.copy(phase = JobPhase.NOT_INSTALLED, progress = 1f, errorCode = "install_aborted", errorDetail = raw) }
-                        } else {
-                            DiagnosticsLog.event(ctx, "install", "${pFinal.clonePackage}: install failed: ${st.message}")
-                            fail(i, com.milad.micloner.engine.InstallOutcome.errorCode(st.message), raw)
+                        // v2.3.5: never trust the status alone. Check the phone: a clone that is installed is a success
+                        // whatever the dialog reported; a Cancel (or a vague ROM failure) keeps the built clone.
+                        val installedNow = withContext(Dispatchers.IO) { installedSince(pFinal.clonePackage, installStarted) }
+                        when (com.milad.micloner.engine.InstallOutcome.verdict(st.status, st.message, installedNow)) {
+                            com.milad.micloner.engine.InstallOutcome.Verdict.INSTALLED -> {
+                                DiagnosticsLog.event(ctx, "install", "${pFinal.clonePackage}: installer reported ${st.message} but the clone IS installed; treated as success")
+                                onInstalled()
+                            }
+                            com.milad.micloner.engine.InstallOutcome.Verdict.NOT_INSTALLED -> {
+                                // v2.2.1: the user said no to the install dialog: built fine, nothing failed
+                                keep = true
+                                DiagnosticsLog.event(ctx, "install", "${pFinal.clonePackage}: not installed (cancelled on the system dialog: ${st.message}); built clone kept for Install / Save")
+                                setItem(i) { it.copy(phase = JobPhase.NOT_INSTALLED, progress = 1f, errorCode = "install_aborted", errorDetail = raw) }
+                            }
+                            com.milad.micloner.engine.InstallOutcome.Verdict.FAILED -> {
+                                DiagnosticsLog.event(ctx, "install", "${pFinal.clonePackage}: install failed: ${st.message}")
+                                fail(i, com.milad.micloner.engine.InstallOutcome.errorCode(st.message), raw)
+                            }
                         }
                     }
                 }
@@ -635,6 +701,11 @@ class CloneCoordinator(private val graph: AppGraph) {
             }
         }
     }
+
+    /** v2.3.5 the package is on the phone and was (re)installed since [since] (ms), i.e. by this install. */
+    private fun installedSince(pkg: String, since: Long): Boolean = runCatching {
+        graph.context.packageManager.getPackageInfo(pkg, 0).lastUpdateTime >= since - 5_000
+    }.getOrDefault(false)
 
     private fun isInstalledNow(pkg: String): Boolean =
         runCatching { graph.context.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)

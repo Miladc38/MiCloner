@@ -457,6 +457,9 @@
     <string name="diag_share_title">فرستادن گزارش</string>
     <string name="diag_include_logcat">لاگ خود Mi Cloner (logcat) هم باشد</string>
     <string name="diag_share">هم‌رسانی گزارش</string>
+    <string name="diag_save">ذخیره در فایل</string>
+    <string name="diag_saved">گزارش ذخیره شد</string>
+    <string name="diag_save_failed">ذخیرهٔ گزارش انجام نشد</string>
     <string name="diag_copy">کپی</string>
     <string name="diag_copied">گزارش کپی شد</string>
     <string name="diag_clear">پاک کردن</string>
