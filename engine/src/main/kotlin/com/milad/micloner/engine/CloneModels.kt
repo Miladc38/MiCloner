@@ -95,6 +95,21 @@ data class ManifestTweaks(
     val supportsRtl: Boolean? = null,
     /** <application> android:extractNativeLibs — only `true` is applied (false needs page-aligned stored libs). */
     val extractNativeLibs: Boolean? = null,
+    // ---- v2.5.0 App Cloner manifest options (all off/keep by default) ----
+    /** android:showWhenLocked="true" on launcher activities (API 27+). */
+    val showWhenLocked: Boolean = false,
+    /** android:supportsPictureInPicture="true" + resizeableActivity="true" on launcher activities. */
+    val pictureInPicture: Boolean = false,
+    /** Add LEANBACK_LAUNCHER category + optional leanback/touchscreen uses-feature for Android TV. */
+    val tvMode: Boolean = false,
+    /** Soft keyboard mode for activities: "" (keep), "resize", "pan", or "hidden". */
+    val softInputMode: String = "",
+    /** Declare REQUEST_IGNORE_BATTERY_OPTIMIZATIONS so the clone can request exemption without Shizuku. */
+    val askBatteryUnrestricted: Boolean = false,
+    /** Developer option: set android:debuggable="true" (overrides stripDebuggable). */
+    val makeDebuggable: Boolean = false,
+    /** <application> android:forceDarkAllowed="true" (API 29+ View-based apps). */
+    val forceDark: Boolean = false,
 ) {
     companion object {
         const val LOCKED_CATEGORY = "com.milad.micloner.category.LOCKED"

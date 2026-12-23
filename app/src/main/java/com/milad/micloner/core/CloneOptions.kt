@@ -144,6 +144,24 @@ data class CloneOptions(
      * SafetyNet, native anti-tamper, or server-side checks. Off by default.
      */
     val bypassRootDetection: Boolean = false,
+    // K. v2.5.0 App Cloner expansion (all off/keep by default)
+    val showWhenLocked: Boolean = false,
+    val pictureInPicture: Boolean = false,
+    val tvMode: Boolean = false,
+    /** "" (keep), "resize", "pan", or "hidden". */
+    val softInputMode: String = "",
+    val askBatteryUnrestricted: Boolean = false,
+    val makeDebuggable: Boolean = false,
+    val maxBrightness: Boolean = false,
+    val forceDark: Boolean = false,
+    /** 0f = keep system font scale. */
+    val fontScale: Float = 0f,
+    val clearCacheOnExit: Boolean = false,
+    val userAgent: String = "",
+    /** "http" or "socks". */
+    val proxyType: String = "http",
+    val proxyHost: String = "",
+    val proxyPort: Int = 0,
 ) {
     fun toJson(): String = JSONObject().apply {
         put("hideIcon", hideIcon); put("pinShortcut", pinShortcut); put("shareMenu", shareMenu); put("textMenu", textMenu)
@@ -163,6 +181,11 @@ data class CloneOptions(
         put("lockOnScreenOff", lockOnScreenOff); put("calcDisguise", calcDisguise); recipe?.let { put("recipe", it) }
         versionName?.let { put("versionName", it) }; put("versionCodeMode", versionCodeMode); versionCode?.let { put("versionCode", it) }
         put("bypassSignatureCheck", bypassSignatureCheck); put("removePairipLicense", removePairipLicense); put("bypassRootDetection", bypassRootDetection)
+        put("showWhenLocked", showWhenLocked); put("pictureInPicture", pictureInPicture); put("tvMode", tvMode)
+        put("softInputMode", softInputMode); put("askBatteryUnrestricted", askBatteryUnrestricted); put("makeDebuggable", makeDebuggable)
+        put("maxBrightness", maxBrightness); put("forceDark", forceDark); put("fontScale", fontScale.toDouble())
+        put("clearCacheOnExit", clearCacheOnExit); put("userAgent", userAgent)
+        put("proxyType", proxyType); put("proxyHost", proxyHost); put("proxyPort", proxyPort)
         minSdk?.let { put("minSdk", it) }; targetSdk?.let { put("targetSdk", it) }; installLocation?.let { put("installLocation", it) }
         largeHeap?.let { put("largeHeap", it) }; supportsRtl?.let { put("supportsRtl", it) }; extractNativeLibs?.let { put("extractNativeLibs", it) }
     }.toString()
@@ -200,6 +223,10 @@ data class CloneOptions(
         analyticsOff = analyticsOff, keepDataOnUninstall = keepDataOnUninstall, noLegacyStorage = noSharedStorage,
         singleProcess = singleProcess, optionalDeps = optionalDeps, mapsApiKey = mapsApiKey.trim().takeIf { it.isNotEmpty() },
         localActivities = localActivities, removeAdComponents = removeAds,
+        stripDebuggable = if (makeDebuggable) false else t.stripDebuggable,
+        showWhenLocked = showWhenLocked, pictureInPicture = pictureInPicture, tvMode = tvMode,
+        softInputMode = softInputMode, askBatteryUnrestricted = askBatteryUnrestricted, makeDebuggable = makeDebuggable,
+        forceDark = forceDark,
     )
 
     /** Keys for micloner/stub.properties. */
@@ -219,6 +246,19 @@ data class CloneOptions(
         if (incognito) put("start.incognito", "1")
         if (clearNotifsOnExit) put("run.clearNotifsOnExit", "1")
         if (noAutofill) put("ui.noAutofill", "1")
+        // v2.5.0
+        if (maxBrightness) put("ui.maxBrightness", "1")
+        if (forceDark) put("ui.forceDark", "1")
+        if (fontScale in 0.6f..2.0f) put("ui.fontScale", fontScale.toString())
+        if (clearCacheOnExit) put("run.clearCacheOnExit", "1")
+        if (askBatteryUnrestricted) put("run.askBatteryUnrestricted", "1")
+        userAgent.replace('\r', ' ').replace('\n', ' ').trim().takeIf { it.isNotEmpty() }?.let { put("net.userAgent", it) }
+        val cleanHost = proxyHost.replace("\r", "").replace("\n", "").trim()
+        if (cleanHost.isNotEmpty() && proxyPort in 1..65535) {
+            put("net.proxyType", if (proxyType.equals("socks", ignoreCase = true)) "socks" else "http")
+            put("net.proxyHost", cleanHost)
+            put("net.proxyPort", proxyPort.toString())
+        }
         // v1.6.0: lock (PIN / pattern) and calculator disguise are independent, each with its own secret.
         if (lockActive || disguiseActive) {
             put("lock.type", if (lockActive) lockType else "")
@@ -241,7 +281,8 @@ data class CloneOptions(
 
     val needsStub: Boolean get() = loader || ignoreCrashes || noScreenshots || keepScreenOn || fullscreen || clearCache || locale.isNotEmpty() ||
         allowScreenshots || hideRecentsPreview || exitOnScreenOff || incognito || clearNotifsOnExit || noAutofill || lockActive || disguiseActive ||
-        bypassSignatureCheck
+        bypassSignatureCheck || maxBrightness || forceDark || fontScale in 0.6f..2.0f || clearCacheOnExit || askBatteryUnrestricted ||
+        userAgent.isNotBlank() || (proxyHost.isNotBlank() && proxyPort in 1..65535)
 
     /** ABIs to leave out: every known ABI this phone can't run (never one it supports). */
     fun abisToDrop(): Set<String> = if (!dropAbis) emptySet() else KNOWN_ABIS - Build.SUPPORTED_ABIS.toSet()
@@ -335,6 +376,20 @@ data class CloneOptions(
                 largeHeap = if (o.has("largeHeap")) o.optBoolean("largeHeap") else null,
                 supportsRtl = if (o.has("supportsRtl")) o.optBoolean("supportsRtl") else null,
                 extractNativeLibs = if (o.has("extractNativeLibs")) o.optBoolean("extractNativeLibs") else null,
+                showWhenLocked = o.optBoolean("showWhenLocked"),
+                pictureInPicture = o.optBoolean("pictureInPicture"),
+                tvMode = o.optBoolean("tvMode"),
+                softInputMode = o.optString("softInputMode", ""),
+                askBatteryUnrestricted = o.optBoolean("askBatteryUnrestricted"),
+                makeDebuggable = o.optBoolean("makeDebuggable"),
+                maxBrightness = o.optBoolean("maxBrightness"),
+                forceDark = o.optBoolean("forceDark"),
+                fontScale = o.optDouble("fontScale", 0.0).toFloat().let { if (it in 0.6f..2.0f) it else 0f },
+                clearCacheOnExit = o.optBoolean("clearCacheOnExit"),
+                userAgent = o.optString("userAgent", ""),
+                proxyType = o.optString("proxyType", "http"),
+                proxyHost = o.optString("proxyHost", ""),
+                proxyPort = o.optInt("proxyPort", 0).let { if (it in 1..65535) it else 0 },
             )
         }.getOrNull()
     }

@@ -2012,4 +2012,37 @@
     <string name="wn_231_2">While installing, the Install button shows \"Installing…\".</string>
     <string name="wn_231_3">The background bubbles are smaller and subtler.</string>
     <string name="wn_231_4">The greeting at the top is gone; a quick dark / light theme button sits at the top of Home.</string>
+    <!-- v2.5.0 App Cloner clone options -->
+    <string name="opt_show_when_locked">Show on lock screen</string>
+    <string name="opt_show_when_locked_desc">Allows the clone to appear over the lock screen (useful for clocks, maps or notes).</string>
+    <string name="opt_tv_mode">Android TV launcher support</string>
+    <string name="opt_tv_mode_desc">Adds a TV launcher entry and marks TV/touch features optional.</string>
+    <string name="opt_pip">Picture-in-Picture support</string>
+    <string name="opt_pip_desc">Marks launcher activities as supporting Picture-in-Picture and resizing.</string>
+    <string name="opt_max_brightness">Maximum screen brightness</string>
+    <string name="opt_max_brightness_desc">Sets screen brightness to 100% while the clone is open.</string>
+    <string name="opt_force_dark">Allow force dark mode</string>
+    <string name="opt_force_dark_desc">Asks Android 10+ to darken light View-based screens automatically.</string>
+    <string name="opt_font_scale">Text size scale</string>
+    <string name="opt_font_scale_desc">Overrides the font scale inside this clone only.</string>
+    <string name="opt_font_keep">System</string>
+    <string name="opt_soft_input">Keyboard mode</string>
+    <string name="opt_soft_input_desc">How activities react when the on-screen keyboard opens.</string>
+    <string name="opt_soft_keep">Keep</string>
+    <string name="opt_soft_resize">Resize</string>
+    <string name="opt_soft_pan">Pan</string>
+    <string name="opt_soft_hidden">Hidden</string>
+    <string name="opt_clear_cache_exit">Clear cache on exit</string>
+    <string name="opt_clear_cache_exit_desc">Deletes the clone\'s cache folder when its last screen closes.</string>
+    <string name="opt_ask_battery">Ask for unrestricted battery on first open</string>
+    <string name="opt_ask_battery_desc">Shows Android\'s battery exemption dialog once on first launch (no Shizuku needed).</string>
+    <string name="opt_user_agent">Custom User-Agent (Java HTTP)</string>
+    <string name="opt_user_agent_desc">Overrides http.agent for Java network stacks (does not change WebView).</string>
+    <string name="opt_proxy_title">Per-clone proxy (Java HTTP/SOCKS)</string>
+    <string name="opt_proxy_desc">Routes Java network stacks through this proxy. WebView, native code and UDP are not routed.</string>
+    <string name="opt_proxy_host">Proxy host</string>
+    <string name="opt_proxy_port">Port</string>
+    <string name="opt_proxy_off">Off</string>
+    <string name="opt_make_debuggable">Make debuggable (Developer)</string>
+    <string name="opt_make_debuggable_desc">Sets android:debuggable=\"true\" so debugging tools can attach. Leave off for normal use.</string>
 </resources>
