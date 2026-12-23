@@ -1,7 +1,7 @@
 # Mi Cloner
 
 **Clone Android apps and customize everything — name, icon, version, device profile, data export/import.**
-Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.3.1**.
+Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.4.1**.
 
 Mi Cloner takes an installed app (or an APK / app bundle file), repackages it under a **new package name** and re-signs it on the phone itself, so a second copy installs next to the original with its own name, icon and data.
 
@@ -69,6 +69,23 @@ Mi Cloner takes an installed app (or an APK / app bundle file), repackages it un
 - Light / dark / AMOLED themes, dynamic color, 17 colour themes and your own; layout styles (spacing, corners, cards, grid or list); contrast levels (Standard / Medium / High or follow the phone), calm or expressive motion, Vazirmatn or the phone's font.
 - Fully right-to-left aware; Persian and English (follows the phone, selectable in the app).
 - Short, interruptible launch animation; launcher shortcuts; "What's new" sheet.
+
+### New in 2.4.1
+- **Signature spoof proxy fix (`SigKill`):** uses `SigKill`'s own class loader for the `IPackageManager` proxy so `ProxyMarker` is visible on Android ART instead of silently failing with `IllegalArgumentException`, and handles `hasSigningCertificate` by UID.
+- **PairIP license neuter fix:** allocates two free local registers for `long`/`double` return types so `CONST_WIDE_16` / `RETURN_WIDE` cannot trigger `VerifyError` or overwrite arguments.
+- **Cache/incognito cleanup fix (`StubUi`):** replaces the `canonicalPath != absolutePath` symlink check with `Fs.isLink` (API 26+) / parent-canonical fallback so `/data/user/0` → `/data/data` paths clean nested directories properly.
+- **Engine bounds & safety fixes:** tighter `APK Signing Block` bounds checks in `OriginalSignature`, detached-element guard in `PairipRemoval.removeTier1`, and unmodified-buffer scanning in `NativeSignatureBypass`.
+- **Dark-mode readability & installer reliability:** provides `LocalContentColor` from `colorScheme.onSurface` so unstyled text stays legible in dark mode, starts `InstallEvents` listeners with `UNDISPATCHED` to avoid missing fast broadcasts, and drains `ShizukuShell` stderr concurrently to avoid pipe deadlocks.
+- **CI test gate:** runs `:engine:test` and `:app:assembleRelease` on merge requests.
+
+### New in 2.3.4
+- **Clone diagnostics without root:** `Breadcrumbs` runs inside clones and attaches a startup timeline, last activity, and environment snapshot to crash/session diagnostics.
+
+### New in 2.3.3
+- **Robust original-certificate reader:** adds v1 PKCS#7 and direct v2/v3/v3.1 APK Signing Block parsing fallbacks for **Bypass signature check**.
+
+### New in 2.3.2
+- **Wider tamper/root neuter coverage:** recognizes additional VPN/proxy, ADB, emulator, Frida, Xposed, debug, and resign detector names.
 
 ### New in 2.3.1
 - **Buttons always in view:** on the building / result screens (ready, failed, install cancelled) the action buttons sit in a bar pinned at the bottom, above the navigation bar. The empty space above the icons shrinks to fit, so on a normal phone everything is on one screen; only on small screens or with a large font does the content scroll (with a soft fade under the buttons).
