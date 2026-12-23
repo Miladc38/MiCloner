@@ -75,6 +75,30 @@ object InstallOutcome {
         return m.contains("INSTALL_FAILED_ABORTED") || m.contains("User rejected", ignoreCase = true)
     }
 
+    /** v2.3.5 the three outcomes of an install that did not report plain success. */
+    enum class Verdict { INSTALLED, NOT_INSTALLED, FAILED }
+
+    /** Specific installer errors (INSTALL_FAILED_x / INSTALL_PARSE_FAILED_x) other than an abort or a ROM's internal error. */
+    private val SPECIFIC = Regex("INSTALL(_PARSE)?_FAILED_(?!ABORTED|INTERNAL_ERROR)[A-Z_]+")
+
+    /**
+     * v2.3.5 what a non-success install result really means. Some ROMs (HyperOS) report the user's Cancel on the system
+     * install dialog as a generic failure with no abort text, so the clone was shown as broken although nothing was
+     * wrong. Order: (1) the package is on the phone now -> INSTALLED, whatever the status said; (2) a recognised cancel
+     * -> NOT_INSTALLED; (3) a named, real installer problem -> FAILED; (4) anything vague (generic failure, empty text,
+     * internal error) -> NOT_INSTALLED, so the built clone is kept and can be installed again or saved.
+     */
+    fun verdict(status: Int, message: String?, installedNow: Boolean): Verdict {
+        if (installedNow) return Verdict.INSTALLED
+        if (isUserCancel(status, message)) return Verdict.NOT_INSTALLED
+        val m = message.orEmpty()
+        if ('|' !in m) return Verdict.FAILED // an exception before the dialog (session could not be written)
+        val code = m.substringBefore('|')
+        if (code in REAL) return Verdict.FAILED
+        if (SPECIFIC.containsMatchIn(m.substringAfter('|'))) return Verdict.FAILED
+        return Verdict.NOT_INSTALLED
+    }
+
     /** Error code as the progress screen knows it ("install_aborted" …). */
     fun errorCode(message: String): String = "install_" + message.substringBefore('|')
 }

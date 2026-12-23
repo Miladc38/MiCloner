@@ -452,27 +452,28 @@ internal fun FolderPage(
                         stringResource(if (editing) R.string.fo_done else R.string.back),
                         { if (editing) onEditing(false) else a.back() },
                     )
-                    Spacer(Modifier.weight(1f))
-                    androidx.compose.animation.AnimatedContent(editing, label = "edit",
+                    // v2.3.5 the buttons fill the bar next to Back instead of leaving a gap
+                    Spacer(Modifier.width(8.dp))
+                    androidx.compose.animation.AnimatedContent(editing, label = "edit", modifier = Modifier.weight(1f),
                         transitionSpec = { (fadeIn(spring(stiffness = 700f)) + androidx.compose.animation.scaleIn(spring(dampingRatio = 0.7f, stiffness = 700f), 0.9f))
                             .togetherWith(fadeOut(spring(stiffness = 900f))) }) { ed ->
-                        if (ed) androidx.compose.material3.Button(onClick = { onEditing(false) }, shape = CircleShape) {
+                        if (ed) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { androidx.compose.material3.Button(onClick = { onEditing(false) }, shape = CircleShape) {
                             Icon(painterResource(R.drawable.ms_check), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.fo_done), maxLines = 1)
-                        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        } } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             // v1.7.6 #1: "Select" next to "Edit folder", the same tonal pill as the Clones tab's Select
                             if (folder.cells.isNotEmpty()) {
                                 if (narrow) com.milad.micloner.ui.components.CircleIconButton(R.drawable.ms_check, stringResource(R.string.cl_select), a.select)
                                 else FilledTonalButton(onClick = a.select, shape = CircleShape, contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
-                                    modifier = Modifier.heightIn(min = 44.dp)) {
+                                    modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
                                     Icon(painterResource(R.drawable.ms_check), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.cl_select), maxLines = 1)
+                                    Text(stringResource(R.string.cl_select), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             FilledTonalButton(onClick = { onEditing(true) }, shape = CircleShape, contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
-                                modifier = Modifier.heightIn(min = 44.dp)) {
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
                                 Icon(painterResource(R.drawable.ms_edit), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.fo_edit), maxLines = 1)
+                                Text(stringResource(R.string.fo_edit), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             com.milad.micloner.ui.components.CircleIconButton(R.drawable.ms_more_vert, stringResource(R.string.fo_options), a.options)
                         }

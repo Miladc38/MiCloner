@@ -71,7 +71,10 @@ Mi Cloner takes an installed app (or an APK / app bundle file), repackages it un
 - Short, interruptible launch animation; launcher shortcuts; "What's new" sheet.
 
 ### New in 2.4.2
-- **Removed clone diagnostics injection (`Breadcrumbs`):** completely deleted the `v2.3.4` `Breadcrumbs` timeline/environment collector and all of its hooks from `StubFactory` and `CrashRecorder`, fixing the universal clone launch crash (`NullPointerException` before `Application.attach()`) and keeping clones lean.
+- **Removed clone diagnostics injection (`Breadcrumbs`):** completely deleted the `v2.3.4` `Breadcrumbs` collector and all of its hooks from `StubFactory` and `CrashRecorder`, fixing the universal clone launch crash (`NullPointerException` before `Application.attach()`) and keeping clones lean.
+- **Batch install flow:** multi-clone batches now build every clone first (in index order from 1 upward) and then present install dialogs one by one with install-only progress (0–100%).
+- **Accurate install verdict (`InstallOutcome.verdict`):** checks whether the package was actually installed and treats HyperOS cancels / vague installer errors as `NOT_INSTALLED` (keeping the built APK for retry or Save) instead of false failures.
+- **Save report to file & folder bar polish:** adds a **Save to file** (`.txt`) button in Diagnostics and balances the folder action bar next to Back; keeps the dark-mode `LocalContentColor` readability fix.
 
 ### New in 2.4.1
 - **Signature spoof proxy fix (`SigKill`):** uses `SigKill`'s own class loader for the `IPackageManager` proxy so `ProxyMarker` is visible on Android ART instead of silently failing with `IllegalArgumentException`, and handles `hasSigningCertificate` by UID.
