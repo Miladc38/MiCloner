@@ -180,8 +180,14 @@ public final class StubUi implements Application.ActivityLifecycleCallbacks {
 
     private static void del(File f) {
         try {
-            String canon = f.getCanonicalPath(), abs = f.getAbsolutePath();
-            boolean link = !canon.equals(abs);
+            boolean link;
+            if (Build.VERSION.SDK_INT >= 26) {
+                link = Fs.isLink(f);
+            } else {
+                File p = f.getParentFile();
+                File canon = p == null ? f.getCanonicalFile() : new File(p.getCanonicalFile(), f.getName());
+                link = !canon.getCanonicalPath().equals(canon.getAbsolutePath());
+            }
             if (f.isDirectory() && !link) { File[] kids = f.listFiles(); if (kids != null) for (File k : kids) del(k); }
             //noinspection ResultOfMethodCallIgnored
             f.delete();

@@ -270,7 +270,7 @@ public final class SigKill {
             Object ipm = sPm.get(null);
             if (ipm == null || ipm instanceof ProxyMarker) return;
             Class<?> ipmClass = Class.forName("android.content.pm.IPackageManager");
-            Object proxy = Proxy.newProxyInstance(ipmClass.getClassLoader(), new Class<?>[] { ipmClass, ProxyMarker.class },
+            Object proxy = Proxy.newProxyInstance(SigKill.class.getClassLoader(), new Class<?>[] { ipmClass, ProxyMarker.class },
                     new PmHandler(ipm));
             sPm.set(null, proxy);
             // Also replace the cached mPM inside the process's ApplicationPackageManager, if already created.
@@ -301,7 +301,8 @@ public final class SigKill {
             if ("hasSigningCertificate".equals(name) && args != null && args.length == 3
                     && args[1] instanceof byte[] && args[2] instanceof Integer) {
                 try {
-                    boolean self = (args[0] instanceof String && isSelf((String) args[0]));
+                    boolean self = (args[0] instanceof String && isSelf((String) args[0]))
+                            || (args[0] instanceof Integer && ((Integer) args[0]).intValue() == android.os.Process.myUid());
                     if (self) {
                         Boolean spoof = certMatches((byte[]) args[1], (Integer) args[2]);
                         if (spoof != null && spoof.booleanValue()) return Boolean.TRUE;

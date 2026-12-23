@@ -59,4 +59,15 @@ class NativeSignatureBypassTest {
     fun emptyOriginalIsNoOp() {
         assertNull(NativeSignatureBypass.patch(ByteArray(100), emptyList(), clone).bytes)
     }
+
+    @Test
+    fun doesNotDoubleReplaceClaimedRanges() {
+        val oSha256Hex = hexL(sha("SHA-256", orig)).toByteArray(Charsets.US_ASCII)
+        val cSha256Hex = hexL(sha("SHA-256", clone)).toByteArray(Charsets.US_ASCII)
+        val so = "pre:".toByteArray() + oSha256Hex + ":mid:".toByteArray() + cSha256Hex + ":end".toByteArray()
+        val r = NativeSignatureBypass.patch(so, listOf(orig, clone), clone)
+        val out = String(r.bytes!!, Charsets.ISO_8859_1)
+        val expected = "pre:" + hexL(sha("SHA-256", clone)) + ":mid:" + hexL(sha("SHA-256", clone)) + ":end"
+        assertEquals(expected, out)
+    }
 }

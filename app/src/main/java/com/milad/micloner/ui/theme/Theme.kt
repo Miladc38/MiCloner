@@ -373,12 +373,14 @@ fun MiClonerTheme(
     )
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scaled = androidx.compose.ui.unit.Density(density.density, density.fontScale * textScale.coerceIn(0.85f, 1.4f))
+    val animatedScheme = animated(scheme)
     androidx.compose.runtime.CompositionLocalProvider(
         LocalMiExtras provides extras, LocalMiLayout provides layout, LocalMiAppearance provides appearance, LocalMiContrast provides contrast,
         androidx.compose.ui.platform.LocalDensity provides scaled,
+        androidx.compose.material3.LocalContentColor provides animatedScheme.onSurface,
     ) {
         MaterialExpressiveTheme(
-            colorScheme = animated(scheme),
+            colorScheme = animatedScheme,
             motionScheme = if (appearance.motion == "standard") MotionScheme.standard() else MotionScheme.expressive(),
             shapes = shapesFor((if (custom) spec.corners else 1f) * layout.cornerScale),
             typography = typographyOf(appearance.font),
