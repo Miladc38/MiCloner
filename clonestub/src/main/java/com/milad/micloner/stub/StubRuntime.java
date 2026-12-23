@@ -37,6 +37,7 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
     private final Handler main = new Handler(Looper.getMainLooper());
     private int started;
     private boolean receiverOn;
+    private boolean batteryAsked;
     private final ArrayList<WeakReference<Activity>> live = new ArrayList<WeakReference<Activity>>();
 
     StubRuntime(StubConfig cfg) { this.cfg = cfg; }
@@ -44,6 +45,22 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
     private static void log(String m, Throwable t) { try { android.util.Log.w("MiClonerStub", m, t); } catch (Throwable ignored) { } }
 
     private boolean isGate(Activity a) { return a instanceof GateActivity; }
+
+    private void askIgnoreBattery(Activity a) {
+        try {
+            if (Build.VERSION.SDK_INT < 23) return;
+            android.os.PowerManager pm = (android.os.PowerManager) a.getSystemService(Context.POWER_SERVICE);
+            String pkg = a.getPackageName();
+            if (pm != null && pm.isIgnoringBatteryOptimizations(pkg)) return;
+            java.io.File dir = a.getNoBackupFilesDir();
+            if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) return;
+            java.io.File marker = new java.io.File(dir, "micloner_battery_asked");
+            if (marker.exists()) return;
+            try { java.io.FileOutputStream o = new java.io.FileOutputStream(marker); try { o.write('1'); } finally { o.close(); } } catch (Throwable ignored) { }
+            Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + pkg));
+            a.startActivity(i);
+        } catch (Throwable t) { log("battery prompt", t); }
+    }
 
     // ---- lifecycle -------------------------------------------------------------------------------------------
 
@@ -82,7 +99,8 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
             if (cfg.uiAllowShots) { sweepSecure(); main.postDelayed(new Runnable() { @Override public void run() { sweepSecure(); } }, 400); }
             if (cfg.uiAllowShots || cfg.noAutofill) installListeners(a, w);
             if (cfg.noAutofill) noAutofillTree(w.getDecorView());
-            if (!isGate(a) && Gate.needsLock(cfg)) showGate(a);
+            if (!isGate(a) && Gate.needsLock(cfg)) { showGate(a); return; }
+            if (cfg.askBatteryUnrestricted && !batteryAsked && !isGate(a)) { batteryAsked = true; askIgnoreBattery(a); }
         } catch (Throwable t) { log("v15 resumed", t); }
     }
 
@@ -105,6 +123,7 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
                 if (a.isChangingConfigurations()) return;
                 if (cfg.lockEnabled()) Gate.wentBackground();
                 if (cfg.clearNotifsOnExit) clearNotifications(a.getApplicationContext());
+                if (cfg.clearCacheOnExit) StubUi.clearCache(a.getApplicationInfo(), Application.getProcessName());
             }
         } catch (Throwable t) { log("v15 stopped", t); }
     }

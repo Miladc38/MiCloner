@@ -101,9 +101,10 @@ fun IncognitoRow(o: CloneOptions, set: (CloneOptions) -> Unit) {
 @Composable
 fun BehaviourSection(o: CloneOptions, set: (CloneOptions) -> Unit) {
     val blocked = stubBlocked(o)
-    CollapsibleSection("behaviour", stringResource(R.string.sec_behaviour), R.drawable.ms_power_settings_new, o.exitOnScreenOff || o.clearNotifsOnExit) {
+    CollapsibleSection("behaviour", stringResource(R.string.sec_behaviour), R.drawable.ms_power_settings_new, o.exitOnScreenOff || o.clearNotifsOnExit || o.makeDebuggable) {
         OptRow(R.string.opt_exit_screen_off, R.string.opt_exit_screen_off_desc, o.exitOnScreenOff, { set(o.copy(exitOnScreenOff = it)) }, blocked = blocked)
         OptRow(R.string.opt_clear_notifs, R.string.opt_clear_notifs_desc, o.clearNotifsOnExit, { set(o.copy(clearNotifsOnExit = it)) }, blocked = blocked)
+        OptRow(R.string.opt_make_debuggable, R.string.opt_make_debuggable_desc, o.makeDebuggable, { set(o.copy(makeDebuggable = it)) })
     }
 }
 

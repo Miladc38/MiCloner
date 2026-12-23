@@ -60,6 +60,15 @@ public final class StubConfig {
     public final boolean bypassSig;
     /** v1.8.0 the original signing certificate(s), base64 DER joined by ';' (empty = off). Used by {@link SigKill}. */
     public final String origSig;
+    // v2.5.0 App Cloner runtime options (all off/default)
+    public final boolean uiMaxBrightness, uiForceDark, clearCacheOnExit, askBatteryUnrestricted;
+    /** 0 = keep system font scale. */
+    public final float fontScale;
+    /** Custom Java http.agent property (empty = keep). */
+    public final String userAgent;
+    /** Per-clone Java proxy: "http" or "socks", host, port (0 = off). */
+    public final String proxyType, proxyHost;
+    public final int proxyPort;
 
     private StubConfig(Properties p) {
         hostPackage = p.getProperty("hostPackage", "com.milad.micloner");
@@ -110,10 +119,26 @@ public final class StubConfig {
         loader = "1".equals(p.getProperty("loader"));
         origSig = p.getProperty("sig.orig", "");
         bypassSig = "1".equals(p.getProperty("sig.bypass")) && origSig.length() > 0;
+        uiMaxBrightness = "1".equals(p.getProperty("ui.maxBrightness"));
+        uiForceDark = "1".equals(p.getProperty("ui.forceDark"));
+        clearCacheOnExit = "1".equals(p.getProperty("run.clearCacheOnExit"));
+        askBatteryUnrestricted = "1".equals(p.getProperty("run.askBatteryUnrestricted"));
+        float fs = 0f;
+        try { fs = Float.parseFloat(p.getProperty("ui.fontScale", "0")); } catch (NumberFormatException ignored) { }
+        fontScale = (fs >= 0.6f && fs <= 2.0f) ? fs : 0f;
+        userAgent = p.getProperty("net.userAgent", "").trim();
+        String pt = p.getProperty("net.proxyType", "http").trim();
+        proxyType = "socks".equalsIgnoreCase(pt) ? "socks" : "http";
+        proxyHost = p.getProperty("net.proxyHost", "").trim();
+        int pp = 0;
+        try { pp = Integer.parseInt(p.getProperty("net.proxyPort", "0")); } catch (NumberFormatException ignored) { }
+        proxyPort = (pp >= 1 && pp <= 65535) ? pp : 0;
         raw = p;
     }
 
-    public boolean anyUi() { return uiSecure || uiKeepScreenOn || uiFullscreen || locale.length() > 0; }
+    public boolean anyUi() {
+        return uiSecure || uiKeepScreenOn || uiFullscreen || locale.length() > 0 || uiMaxBrightness || uiForceDark || fontScale > 0f;
+    }
 
     /** In-clone lock is on (a calculator disguise also re-locks through it). */
     public boolean lockEnabled() { return calcGate || hasLock(); }
@@ -121,8 +146,11 @@ public final class StubConfig {
     /** A PIN or pattern lock is set (the calculator disguise is separate). */
     public boolean hasLock() { return lockType.length() > 0; }
 
-    /** Any v1.5.0 runtime option that needs the lifecycle callbacks. */
-    public boolean anyRuntime() { return uiAllowShots || uiHideRecents || exitOnScreenOff || clearNotifsOnExit || noAutofill || lockEnabled(); }
+    /** Any v1.5.0+ runtime option that needs the lifecycle callbacks. */
+    public boolean anyRuntime() {
+        return uiAllowShots || uiHideRecents || exitOnScreenOff || clearNotifsOnExit || noAutofill || lockEnabled()
+                || clearCacheOnExit || askBatteryUnrestricted;
+    }
 
     private static volatile StubConfig cached;
     /** v1.7.1: the clone's data dir, set by {@link StubFactory} before the first {@link #get} (lock overlay). */

@@ -66,6 +66,7 @@ public class StubFactory extends AppComponentFactory {
         // v1.7.1: record crashes from the earliest point (a failure while the app's own factory or class loader starts)
         if (!isDataProcess() && !isIsolated()) CrashRecorder.install(aInfo, ignoreCrashes(cl));
         if (!isDataProcess()) IdentityApplier.apply(cl, aInfo);
+        if (!isDataProcess() && !isIsolated()) try { StubUi.applyNetworkProps(StubConfig.get(cl)); } catch (Throwable ignored) { }
         // v1.7.0 loader-mode clones: runtime name redirect before any app code runs
         if (!isDataProcess() && !isIsolated()) LoaderBridge.maybeInstall(cl, aInfo);
         // v1.8.0 "Bypass signature check": install the spoof here, the earliest point, before any app code runs.
@@ -85,6 +86,7 @@ public class StubFactory extends AppComponentFactory {
         if (!isolated) LoaderBridge.maybeInstall(cl, sInfo);
         IdentityApplier.apply(cl, sInfo);
         StubConfig cfg = StubConfig.get(cl);
+        if (!isolated) try { StubUi.applyNetworkProps(cfg); } catch (Throwable ignored) { }
         // v1.8.0 backup install point (the classloader path already installed it; install() is idempotent).
         if (!isolated && cfg.bypassSig) try { SigKill.install(sInfo != null ? sInfo.packageName : null, cfg.origSig); } catch (Throwable ignored) { }
         if (!isolated && cfg.incognito) StubUi.incognito(sInfo, Application.getProcessName());

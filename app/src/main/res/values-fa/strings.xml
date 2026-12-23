@@ -2009,4 +2009,37 @@
     <string name="wn_231_2">دکمهٔ نصب حین نصب حالت «در حال نصب…» می‌گیرد.</string>
     <string name="wn_231_3">حباب‌ها کوچک‌تر و ظریف‌تر شدند.</string>
     <string name="wn_231_4">پیام خوشامد بالای صفحه حذف شد؛ دکمهٔ سریع تم تیره/روشن در بالای صفحهٔ اصلی.</string>
+    <!-- v2.5.0 App Cloner clone options -->
+    <string name="opt_show_when_locked">نمایش روی صفحهٔ قفل</string>
+    <string name="opt_show_when_locked_desc">اجازه می‌دهد کلون روی صفحهٔ قفل نمایش داده شود (مناسب ساعت، نقشه یا یادداشت).</string>
+    <string name="opt_tv_mode">پشتیبانی از لانچر اندروید TV</string>
+    <string name="opt_tv_mode_desc">ورودی لانچر تلویزیون اضافه می‌کند و ویژگی‌های لمسی/تلویزیون را اختیاری می‌کند.</string>
+    <string name="opt_pip">پشتیبانی از تصویر در تصویر (PiP)</string>
+    <string name="opt_pip_desc">فعالیت اصلی را برای تصویر در تصویر و تغییر اندازه فعال می‌کند.</string>
+    <string name="opt_max_brightness">حداکثر روشنایی صفحه</string>
+    <string name="opt_max_brightness_desc">تا وقتی کلون باز است روشنایی صفحه روی ۱۰۰٪ قرار می‌گیرد.</string>
+    <string name="opt_force_dark">حالت تیرهٔ اجباری (Force Dark)</string>
+    <string name="opt_force_dark_desc">از اندروید ۱۰ به بالا می‌خواهد صفحات روشن مبتنی بر View را خودکار تیره کند.</string>
+    <string name="opt_font_scale">مقیاس اندازهٔ متن</string>
+    <string name="opt_font_scale_desc">اندازهٔ فونت را فقط داخل این کلون تغییر می‌دهد.</string>
+    <string name="opt_font_keep">سیستم</string>
+    <string name="opt_soft_input">حالت کیبورد</string>
+    <string name="opt_soft_input_desc">رفتار صفحه هنگام باز شدن کیبورد روی نمایشگر.</string>
+    <string name="opt_soft_keep">پیش‌فرض</string>
+    <string name="opt_soft_resize">تغییر اندازه</string>
+    <string name="opt_soft_pan">جابه‌جایی</string>
+    <string name="opt_soft_hidden">بسته</string>
+    <string name="opt_clear_cache_exit">پاک کردن حافظهٔ موقت هنگام خروج</string>
+    <string name="opt_clear_cache_exit_desc">با بسته شدن آخرین صفحهٔ کلون، پوشهٔ حافظهٔ موقت پاک می‌شود.</string>
+    <string name="opt_ask_battery">درخواست باتری نامحدود در اولین اجرا</string>
+    <string name="opt_ask_battery_desc">پنجرهٔ معافیت باتری اندروید را یک‌بار در اولین اجرا نشان می‌دهد (بدون نیاز به Shizuku).</string>
+    <string name="opt_user_agent">User-Agent سفارشی (جاوا HTTP)</string>
+    <string name="opt_user_agent_desc">مقدار http.agent را برای کتابخانه‌های شبکهٔ جاوا تغییر می‌دهد (روی WebView اثر ندارد).</string>
+    <string name="opt_proxy_title">پراکسی اختصاصی کلون (جاوا HTTP/SOCKS)</string>
+    <string name="opt_proxy_desc">درخواست‌های شبکهٔ جاوا را از این پراکسی عبور می‌دهد. WebView، کد native و UDP عبور نمی‌کنند.</string>
+    <string name="opt_proxy_host">آدرس پراکسی</string>
+    <string name="opt_proxy_port">پورت</string>
+    <string name="opt_proxy_off">خاموش</string>
+    <string name="opt_make_debuggable">قابل دیباگ کردن (توسعه‌دهنده)</string>
+    <string name="opt_make_debuggable_desc">مقدار android:debuggable=\"true\" را تنظیم می‌کند تا ابزارهای دیباگ متصل شوند. برای استفادهٔ عادی خاموش بگذارید.</string>
 </resources>

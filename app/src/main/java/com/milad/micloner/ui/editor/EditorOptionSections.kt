@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -201,7 +202,7 @@ fun HomeMenusSection(
     recents: Boolean, onRecents: (Boolean) -> Unit, linkMode: Int, onLinkMode: (Int) -> Unit,
 ) {
     val d = CloneOptions.NEW
-    val changed = o.hideIcon || o.pinShortcut || !o.shareMenu || !o.textMenu || !o.appShortcuts || !o.widgets || !o.qsTiles || o.autoRemoveRecents || recents
+    val changed = o.hideIcon || o.pinShortcut || !o.shareMenu || !o.textMenu || !o.appShortcuts || !o.widgets || !o.qsTiles || o.autoRemoveRecents || recents || o.showWhenLocked || o.tvMode
     val noEffect = stringResource(R.string.chip_no_effect)
     CollapsibleSection("home", stringResource(R.string.sec_home), R.drawable.ms_apps, changed) {
         OptRow(R.string.opt_hide_icon, R.string.opt_hide_icon_desc, o.hideIcon, { set(o.copy(hideIcon = it)) })
@@ -214,6 +215,8 @@ fun HomeMenusSection(
         OptRow(R.string.opt_qs_tiles, R.string.opt_qs_tiles_desc, o.qsTiles, { set(o.copy(qsTiles = it)) }, blocked = noEffect.takeIf { scan != null && !scan.hasTiles })
         OptRow(R.string.opt_recents, R.string.opt_recents_desc, recents, onRecents)
         OptRow(R.string.opt_auto_remove_recents, R.string.opt_auto_remove_recents_desc, o.autoRemoveRecents, { set(o.copy(autoRemoveRecents = it)) })
+        OptRow(R.string.opt_show_when_locked, R.string.opt_show_when_locked_desc, o.showWhenLocked, { set(o.copy(showWhenLocked = it)) })
+        OptRow(R.string.opt_tv_mode, R.string.opt_tv_mode_desc, o.tvMode, { set(o.copy(tvMode = it)) })
         Spacer(Modifier.height(8.dp))
         // v1.4.0: link handling moved to the Network section.
         if (d == o) Unit
@@ -279,6 +282,7 @@ fun PrivacySection(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NetworkSection(
     o: CloneOptions, set: (CloneOptions) -> Unit, scan: ManifestScan?,
@@ -288,7 +292,10 @@ fun NetworkSection(
     // v1.4.0: everything network-related on one page — internet, cleartext, links, Wi-Fi info and network permissions.
     val wifiOff = PRIVACY_WIFI.filter { it in perms }.let { it.isNotEmpty() && it.all { p -> p in removed } }
     val netPerms = listOf("android.permission.ACCESS_NETWORK_STATE", "android.permission.CHANGE_NETWORK_STATE", "android.permission.CHANGE_WIFI_STATE")
-    CollapsibleSection("network", stringResource(R.string.sec_network), R.drawable.ms_public, o.noInternet || o.blockCleartext || wifiOff) {
+    val proxyOn = o.proxyHost.isNotBlank() && o.proxyPort in 1..65535
+    val netChanged = o.noInternet || o.blockCleartext || wifiOff || o.userAgent.isNotBlank() || proxyOn
+    val netNeeds9 = stubBlocked(o)
+    CollapsibleSection("network", stringResource(R.string.sec_network), R.drawable.ms_public, netChanged) {
         OptRow(R.string.opt_no_internet, R.string.opt_no_internet_desc, o.noInternet, { set(o.copy(noInternet = it)) })
         OptRow(R.string.opt_block_cleartext, R.string.opt_block_cleartext_desc, o.blockCleartext, { set(o.copy(blockCleartext = it)) },
             blocked = stringResource(R.string.chip_own_rules).takeIf { scan?.hasNetworkSecurityConfig == true })
@@ -302,6 +309,73 @@ fun NetworkSection(
                 warn = stringResource(R.string.perm_risk_crash))
         }
         if (onLinkMode != null) LinkModeRow(linkMode, onLinkMode)
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(R.string.opt_user_agent), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.opt_user_agent_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        netNeeds9?.let { SmallChip(it) }
+        Spacer(Modifier.height(6.dp))
+        androidx.compose.material3.OutlinedTextField(
+            value = o.userAgent,
+            onValueChange = { set(o.copy(userAgent = it)) },
+            enabled = netNeeds9 == null,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+            placeholder = { Text("Mozilla/5.0 ...") },
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(R.string.opt_proxy_title), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.opt_proxy_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        netNeeds9?.let { SmallChip(it) }
+        Spacer(Modifier.height(6.dp))
+        val proxyModes = listOf("", "http", "socks")
+        var proxyMode by remember {
+            mutableStateOf(if (o.proxyHost.isNotBlank() || o.proxyPort > 0) o.proxyType.ifEmpty { "http" } else "")
+        }
+        LaunchedEffect(o.proxyHost, o.proxyPort, o.proxyType) {
+            if (o.proxyHost.isNotBlank() || o.proxyPort > 0) proxyMode = o.proxyType.ifEmpty { "http" }
+        }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            proxyModes.forEachIndexed { i, v ->
+                val label = when (v) { "" -> stringResource(R.string.opt_proxy_off); "socks" -> "SOCKS"; else -> "HTTP" }
+                SegmentedButton(
+                    selected = proxyMode == v,
+                    enabled = netNeeds9 == null,
+                    onClick = {
+                        proxyMode = v
+                        if (v.isEmpty()) set(o.copy(proxyHost = "", proxyPort = 0))
+                        else set(o.copy(proxyType = v))
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(i, proxyModes.size), icon = {},
+                ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+            }
+        }
+        AnimatedVisibility(proxyMode.isNotEmpty(), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = o.proxyHost,
+                    onValueChange = { set(o.copy(proxyHost = it.trim(), proxyType = proxyMode.ifEmpty { "http" })) },
+                    enabled = netNeeds9 == null,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.opt_proxy_host)) },
+                    modifier = Modifier.weight(2f),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = if (o.proxyPort > 0) o.proxyPort.toString() else "",
+                    onValueChange = { s ->
+                        val p = s.filter { it.isDigit() }.take(5).toIntOrNull() ?: 0
+                        set(o.copy(proxyPort = p.coerceIn(0, 65535), proxyType = proxyMode.ifEmpty { "http" }))
+                    },
+                    enabled = netNeeds9 == null,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.opt_proxy_port)) },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                )
+            }
+        }
     }
 }
 
@@ -312,8 +386,9 @@ fun DisplaySection(
     orientation: Int?, onOrientation: (Int?) -> Unit, resizeable: Boolean, onResizeable: (Boolean) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
-    val changed = o.fullscreen || o.keepScreenOn || o.locale.isNotEmpty() || orientation != null || resizeable
-    val needs9 = stringResource(R.string.chip_android9).takeIf { sdk < 28 }
+    val changed = o.fullscreen || o.keepScreenOn || o.locale.isNotEmpty() || orientation != null || resizeable ||
+        o.pictureInPicture || o.maxBrightness || o.forceDark || o.fontScale > 0f || o.softInputMode.isNotEmpty()
+    val needs9 = stubBlocked(o)
     CollapsibleSection("display", stringResource(R.string.sec_display), R.drawable.ms_open_in_full, changed) {
         Text(stringResource(R.string.opt_orientation), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
@@ -327,11 +402,44 @@ fun DisplaySection(
         }
         Spacer(Modifier.height(6.dp))
         OptRow(R.string.opt_resizeable, R.string.opt_resizeable_desc, resizeable, onResizeable)
+        OptRow(R.string.opt_pip, R.string.opt_pip_desc, o.pictureInPicture, { set(o.copy(pictureInPicture = it)) })
         OptRow(R.string.opt_fullscreen, R.string.opt_fullscreen_desc, o.fullscreen, { set(o.copy(fullscreen = it)) }, blocked = needs9)
         AnimatedVisibility(o.fullscreen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             OptRow(R.string.opt_cutout, null, o.cutout, { set(o.copy(cutout = it)) }, blocked = needs9)
         }
         OptRow(R.string.opt_keep_screen_on, R.string.opt_keep_screen_on_desc, o.keepScreenOn, { set(o.copy(keepScreenOn = it)) }, blocked = needs9)
+        OptRow(R.string.opt_max_brightness, R.string.opt_max_brightness_desc, o.maxBrightness, { set(o.copy(maxBrightness = it)) }, blocked = needs9)
+        OptRow(R.string.opt_force_dark, R.string.opt_force_dark_desc, o.forceDark, { set(o.copy(forceDark = it)) },
+            blocked = stringResource(R.string.chip_android10).takeIf { sdk < 29 } ?: needs9)
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(R.string.opt_font_scale), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.opt_font_scale_desc), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        needs9?.let { SmallChip(it) }
+        Spacer(Modifier.height(6.dp))
+        val scales = listOf(0f to stringResource(R.string.opt_font_keep), 0.8f to "0.8×", 0.9f to "0.9×", 1.15f to "1.15×", 1.3f to "1.3×", 1.5f to "1.5×")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            scales.forEach { (sc, label) ->
+                FilterChip(
+                    selected = kotlin.math.abs(o.fontScale - sc) < 0.01f,
+                    enabled = needs9 == null,
+                    onClick = { set(o.copy(fontScale = sc)) },
+                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                    shape = CircleShape,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.opt_soft_input), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.opt_soft_input_desc), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        val kbModes = listOf("" to R.string.opt_soft_keep, "resize" to R.string.opt_soft_resize, "pan" to R.string.opt_soft_pan, "hidden" to R.string.opt_soft_hidden)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            kbModes.forEachIndexed { i, (v, res) ->
+                SegmentedButton(selected = o.softInputMode == v, onClick = { set(o.copy(softInputMode = v)) }, shape = SegmentedButtonDefaults.itemShape(i, kbModes.size), icon = {}) {
+                    Text(stringResource(res), maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
         // language
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.opt_language), style = MaterialTheme.typography.bodyLarge)
@@ -358,14 +466,16 @@ fun StorageSection(
     dataHelper: Boolean, dataHelperSupported: Boolean, onDataHelper: (Boolean) -> Unit,
     disableBackup: Boolean, onDisableBackup: (Boolean) -> Unit,
 ) {
-    val changed = !o.keepDataOnUninstall || o.clearCache || disableBackup || !dataHelper || o.incognito
+    val changed = !o.keepDataOnUninstall || o.clearCache || o.clearCacheOnExit || disableBackup || !dataHelper || o.incognito
     CollapsibleSection("storage", stringResource(R.string.sec_storage), R.drawable.ms_database, changed) {
         if (dataHelperSupported) OptRow(R.string.opt_data_helper, R.string.opt_data_helper_desc, dataHelper, onDataHelper)
         else OptRow(R.string.opt_data_helper, R.string.data_os_too_old, false, {}, blocked = stringResource(R.string.chip_android9))
         OptRow(R.string.opt_keep_data, R.string.opt_keep_data_desc, o.keepDataOnUninstall, { set(o.copy(keepDataOnUninstall = it)) },
             chip = stringResource(R.string.chip_android10).takeIf { sdk < 29 })
         OptRow(R.string.opt_clear_cache, R.string.opt_clear_cache_desc, o.clearCache, { set(o.copy(clearCache = it)) },
-            blocked = stringResource(R.string.chip_android9).takeIf { sdk < 28 } ?: stringResource(R.string.opt_incognito).takeIf { o.incognito })
+            blocked = stubBlocked(o) ?: stringResource(R.string.opt_incognito).takeIf { o.incognito })
+        OptRow(R.string.opt_clear_cache_exit, R.string.opt_clear_cache_exit_desc, o.clearCacheOnExit, { set(o.copy(clearCacheOnExit = it)) },
+            blocked = stubBlocked(o) ?: stringResource(R.string.opt_incognito).takeIf { o.incognito })
         IncognitoRow(o, set)
         OptRow(R.string.opt_backup_off, R.string.opt_backup_off_desc, disableBackup, onDisableBackup)
     }
@@ -378,7 +488,7 @@ fun BatterySection(o: CloneOptions, set: (CloneOptions) -> Unit, scan: ManifestS
     val context = LocalContext.current
     val shizuku by com.milad.micloner.installer.Privileged.status.collectAsState()
     val ready = shizuku == ShizukuBridge.Status.READY
-    CollapsibleSection("battery", stringResource(R.string.sec_battery), R.drawable.ms_bolt, o.battery.isNotEmpty() || o.noBootStart) {
+    CollapsibleSection("battery", stringResource(R.string.sec_battery), R.drawable.ms_bolt, o.battery.isNotEmpty() || o.noBootStart || o.askBatteryUnrestricted) {
         Text(stringResource(R.string.battery_title), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         val modes = listOf("" to R.string.battery_keep, "unrestricted" to R.string.battery_unrestricted, "optimized" to R.string.battery_optimized, "restricted" to R.string.battery_restricted)
@@ -395,6 +505,7 @@ fun BatterySection(o: CloneOptions, set: (CloneOptions) -> Unit, scan: ManifestS
         if (clonePackage != null) TextButton(onClick = {
             runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$clonePackage")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }) { Text(stringResource(R.string.battery_open)) }
+        OptRow(R.string.opt_ask_battery, R.string.opt_ask_battery_desc, o.askBatteryUnrestricted, { set(o.copy(askBatteryUnrestricted = it)) }, blocked = stubBlocked(o))
         OptRow(R.string.opt_no_boot, R.string.opt_no_boot_desc, o.noBootStart, { set(o.copy(noBootStart = it)) },
             blocked = stringResource(R.string.chip_no_effect).takeIf { scan != null && !scan.hasBootReceiver })
     }

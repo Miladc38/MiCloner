@@ -26,10 +26,54 @@ public final class StubUi implements Application.ActivityLifecycleCallbacks {
 
     private static void log(String m, Throwable t) { try { android.util.Log.w("MiClonerStub", m, t); } catch (Throwable ignored) { } }
 
+    private static volatile boolean netApplied;
+
+    /** v2.5.0 Java-stack User-Agent and HTTP/SOCKS proxy (applied before app code runs; after IdentityApplier). */
+    static void applyNetworkProps(StubConfig cfg) {
+        if (netApplied || cfg == null) return;
+        netApplied = true;
+        boolean hasProxy = cfg.proxyHost.length() > 0 && cfg.proxyPort >= 1 && cfg.proxyPort <= 65535;
+        if (cfg.userAgent.length() == 0 && !hasProxy) return;
+        try {
+            if (cfg.userAgent.length() > 0) System.setProperty("http.agent", cfg.userAgent);
+        } catch (Throwable t) { log("userAgent", t); }
+        try {
+            if (hasProxy) {
+                String port = String.valueOf(cfg.proxyPort);
+                if ("socks".equals(cfg.proxyType)) {
+                    System.setProperty("socksProxyHost", cfg.proxyHost);
+                    System.setProperty("socksProxyPort", port);
+                } else {
+                    System.setProperty("http.proxyHost", cfg.proxyHost);
+                    System.setProperty("http.proxyPort", port);
+                    System.setProperty("https.proxyHost", cfg.proxyHost);
+                    System.setProperty("https.proxyPort", port);
+                }
+            }
+        } catch (Throwable t) { log("proxy", t); }
+    }
+
+    @SuppressWarnings("deprecation")
     private void early(Activity a) {
+        try {
+            if (cfg.fontScale >= 0.6f && cfg.fontScale <= 2.0f) {
+                android.content.res.Resources res = a.getResources();
+                android.content.res.Configuration c = new android.content.res.Configuration(res.getConfiguration());
+                if (Math.abs(c.fontScale - cfg.fontScale) > 0.01f) {
+                    c.fontScale = cfg.fontScale;
+                    res.updateConfiguration(c, res.getDisplayMetrics());
+                }
+            }
+        } catch (Throwable t) { log("fontScale", t); }
         try {
             Window w = a.getWindow();
             if (cfg.uiSecure && w != null) w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            if (cfg.uiMaxBrightness && w != null) {
+                WindowManager.LayoutParams lp = w.getAttributes();
+                if (lp.screenBrightness != 1f) { lp.screenBrightness = 1f; w.setAttributes(lp); }
+            }
+            // Note: do NOT call w.getDecorView() here — installing the decor view inside onActivityCreated() can crash
+            // apps that call requestWindowFeature() afterwards. Force Dark is applied in the manifest and in resumed().
             if (cfg.uiFullscreen && cfg.uiCutout && w != null && Build.VERSION.SDK_INT >= 28) {
                 WindowManager.LayoutParams lp = w.getAttributes();
                 lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -64,6 +108,11 @@ public final class StubUi implements Application.ActivityLifecycleCallbacks {
             if (w == null) return;
             if (cfg.uiKeepScreenOn) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (cfg.uiSecure) w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            if (cfg.uiMaxBrightness) {
+                WindowManager.LayoutParams lp = w.getAttributes();
+                if (lp.screenBrightness != 1f) { lp.screenBrightness = 1f; w.setAttributes(lp); }
+            }
+            if (cfg.uiForceDark && Build.VERSION.SDK_INT >= 29) w.getDecorView().setForceDarkAllowed(true);
             if (cfg.uiFullscreen) {
                 hideBars(w);
                 final View decor = w.getDecorView();

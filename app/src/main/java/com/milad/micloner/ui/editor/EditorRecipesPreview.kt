@@ -230,6 +230,12 @@ private val OPTION_LABELS = mapOf(
     "noAutofill" to R.string.opt_no_autofill, "incognito" to R.string.opt_incognito, "exitOnScreenOff" to R.string.opt_exit_screen_off,
     "clearNotifsOnExit" to R.string.opt_clear_notifs, "browserSignIn" to R.string.bsi_option, "singleProcess" to R.string.opt_single_process, "optionalDeps" to R.string.opt_optional_deps, "mapsApiKey" to R.string.opt_maps_key,
     "ignoreCrashes" to R.string.opt_ignore_crashes, "localActivities" to R.string.opt_local_activities, "grantAllPerms" to R.string.opt_grant_all_perms,
+    "showWhenLocked" to R.string.opt_show_when_locked, "pictureInPicture" to R.string.opt_pip, "tvMode" to R.string.opt_tv_mode,
+    "softInputMode" to R.string.opt_soft_input, "askBatteryUnrestricted" to R.string.opt_ask_battery,
+    "makeDebuggable" to R.string.opt_make_debuggable, "maxBrightness" to R.string.opt_max_brightness,
+    "forceDark" to R.string.opt_force_dark, "fontScale" to R.string.opt_font_scale,
+    "clearCacheOnExit" to R.string.opt_clear_cache_exit, "userAgent" to R.string.opt_user_agent,
+    "proxyHost" to R.string.opt_proxy_title, "proxyPort" to R.string.opt_proxy_title, "proxyType" to R.string.opt_proxy_title,
 )
 
 private fun changedKeys(a: CloneOptions, b: CloneOptions): List<String> {

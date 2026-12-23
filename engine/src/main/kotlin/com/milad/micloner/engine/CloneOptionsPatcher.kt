@@ -107,7 +107,75 @@ object CloneOptionsPatcher {
             if (!exported) continue
             c.getOrCreateAndroidAttribute("exported", ID_EXPORTED).setValueAsBoolean(false); count(report, "componentsPrivatized")
         }
+        // v2.5.0 App Cloner manifest options (all off/keep by default)
+        if (t.showWhenLocked || t.pictureInPicture || t.tvMode) {
+            val pkg = manifest.packageName.orEmpty()
+            val activitiesByName = comps.filter { it.name == "activity" }.associateBy { resolveCompName(pkg, name(it)) }
+            for (c in comps) {
+                if (c.name != "activity" && c.name != "activity-alias") continue
+                val launcherFilter = filters(c).firstOrNull { f ->
+                    categories(f).any { it == "android.intent.category.LAUNCHER" || it == ManifestTweaks.LOCKED_CATEGORY }
+                } ?: continue
+                // Android ignores showWhenLocked / supportsPictureInPicture / resizeableActivity on <activity-alias>.
+                val target = if (c.name == "activity-alias") {
+                    val tn = c.searchAttributeByResourceId(ID_TARGET_ACTIVITY)?.valueAsString
+                    activitiesByName[resolveCompName(pkg, tn)] ?: c
+                } else c
+                if (t.showWhenLocked) {
+                    target.getOrCreateAndroidAttribute("showWhenLocked", ID_SHOW_WHEN_LOCKED).setValueAsBoolean(true)
+                    count(report, "showWhenLocked")
+                }
+                if (t.pictureInPicture) {
+                    target.getOrCreateAndroidAttribute("supportsPictureInPicture", ID_SUPPORTS_PIP).setValueAsBoolean(true)
+                    target.getOrCreateAndroidAttribute("resizeableActivity", ManifestPatcher.ID_RESIZEABLE).setValueAsBoolean(true)
+                    count(report, "pictureInPicture")
+                }
+                if (t.tvMode && categories(launcherFilter).none { it == LEANBACK_LAUNCHER }) {
+                    launcherFilter.newElement("category").getOrCreateAndroidAttribute("name", ID_NAME).setValueAsString(LEANBACK_LAUNCHER)
+                    count(report, "tvMode")
+                }
+            }
+        }
+        if (t.softInputMode.isNotEmpty()) {
+            val flag = when (t.softInputMode) {
+                "resize" -> SOFT_INPUT_ADJUST_RESIZE
+                "pan" -> SOFT_INPUT_ADJUST_PAN
+                "hidden" -> SOFT_INPUT_STATE_HIDDEN
+                else -> 0
+            }
+            if (flag != 0) for (c in comps) {
+                if (c.name != "activity") continue
+                if (name(c) == StubInjector.GATE) continue
+                c.getOrCreateAndroidAttribute("windowSoftInputMode", ID_WINDOW_SOFT_INPUT_MODE).setTypeAndData(ValueType.HEX, flag)
+                count(report, "softInputMode")
+            }
+        }
         if (!isBase) return
+        if (t.forceDark) {
+            app.getOrCreateAndroidAttribute("forceDarkAllowed", ID_FORCE_DARK_ALLOWED).setValueAsBoolean(true)
+            count(report, "forceDark")
+        }
+        if (t.tvMode) {
+            manifest.manifestElement?.let { root ->
+                for (feat in listOf(FEATURE_LEANBACK, FEATURE_TOUCHSCREEN)) {
+                    val existing = root.listElements("uses-feature").firstOrNull { name(it) == feat }
+                    if (existing != null) existing.getOrCreateAndroidAttribute("required", PermissionRemoval.ID_REQUIRED).setValueAsBoolean(false)
+                    else {
+                        val el = root.newElement("uses-feature")
+                        el.getOrCreateAndroidAttribute("name", ID_NAME).setValueAsString(feat)
+                        el.getOrCreateAndroidAttribute("required", PermissionRemoval.ID_REQUIRED).setValueAsBoolean(false)
+                    }
+                }
+            }
+        }
+        if (t.askBatteryUnrestricted && manifest.getUsesPermission(REQUEST_IGNORE_BATTERY) == null) {
+            manifest.addUsesPermission(REQUEST_IGNORE_BATTERY)
+            count(report, "askBatteryUnrestricted")
+        }
+        if (t.makeDebuggable) {
+            manifest.setDebuggable(true)
+            count(report, "debuggableSet")
+        }
         if (t.blockCleartext) {
             if (app.searchAttributeByResourceId(ID_NETWORK_SECURITY_CONFIG) != null) report.cleartextSkippedReason = "app has its own network security config"
             else { app.getOrCreateAndroidAttribute("usesCleartextTraffic", ID_USES_CLEARTEXT).setValueAsBoolean(false); count(report, "cleartextBlocked") }
@@ -133,6 +201,28 @@ object CloneOptionsPatcher {
         }
     }
 
+    private fun resolveCompName(pkg: String, raw: String?): String {
+        val n = raw?.trim().orEmpty()
+        if (n.isEmpty()) return ""
+        return when {
+            n.startsWith(".") -> pkg + n
+            '.' !in n && pkg.isNotEmpty() -> "$pkg.$n"
+            else -> n
+        }
+    }
+
     val MAPS_KEYS = listOf("com.google.android.geo.API_KEY", "com.google.android.maps.v2.API_KEY")
+    const val ID_SHOW_WHEN_LOCKED = 0x01010569
+    const val ID_SUPPORTS_PIP = 0x010104f7
+    const val ID_WINDOW_SOFT_INPUT_MODE = 0x0101022b
+    const val ID_FORCE_DARK_ALLOWED = 0x0101058c
+    const val ID_TARGET_ACTIVITY = 0x01010202
+    const val SOFT_INPUT_STATE_HIDDEN = 0x02
+    const val SOFT_INPUT_ADJUST_RESIZE = 0x10
+    const val SOFT_INPUT_ADJUST_PAN = 0x20
+    const val LEANBACK_LAUNCHER = "android.intent.category.LEANBACK_LAUNCHER"
+    const val FEATURE_LEANBACK = "android.software.leanback"
+    const val FEATURE_TOUCHSCREEN = "android.hardware.touchscreen"
+    const val REQUEST_IGNORE_BATTERY = "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
     private const val ID_RESOURCE = 0x01010025
 }
