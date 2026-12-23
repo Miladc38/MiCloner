@@ -356,19 +356,18 @@ fun AboutPage() {
             )
             Spacer(Modifier.width(14.dp))
             Column {
-                Text("Milad", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.about_developer_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.about_developer_role), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             }
         }
         Spacer(Modifier.height(8.dp))
-        LinkRow(R.drawable.ms_code, "GitHub", "github.com/Miladx75") { open("https://github.com/Miladx75") }
-        LinkRow(R.drawable.ms_android, stringResource(R.string.about_repo), "github.com/Miladx75/MiCloner") { open("https://github.com/Miladx75/MiCloner") }
+        LinkRow(R.drawable.ms_code, "GitHub", "github.com/Miladc38") { open("https://github.com/Miladc38") }
+        LinkRow(R.drawable.ms_android, stringResource(R.string.about_repo), "github.com/Miladc38/MiCloner") { open("https://github.com/Miladc38/MiCloner") }
         LinkRow(R.drawable.ms_sms, "Telegram", "@Miladz") { open("https://t.me/Miladz") }
     }
     SectionCard(stringResource(R.string.about_changelog), icon = R.drawable.ms_history) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = { com.milad.micloner.ui.WhatsNew.open.value = true }, shape = CircleShape) { Text(stringResource(R.string.wn_title)) }
-            TextButton(onClick = { open(SelfUpdate.RELEASES_PAGE) }) { Text(stringResource(R.string.about_all_releases)) }
+        FilledTonalButton(onClick = { open(SelfUpdate.RELEASES_PAGE) }, shape = CircleShape) {
+            Text(stringResource(R.string.about_all_releases))
         }
     }
     SectionCard(stringResource(R.string.about_privacy), icon = R.drawable.ms_verified_user) {

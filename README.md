@@ -1,11 +1,11 @@
 # Mi Cloner
 
 **Clone Android apps and customize everything — name, icon, version, device profile, data export/import.**
-Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.5.0**.
+Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.5.1**.
 
 Mi Cloner takes an installed app (or an APK / app bundle file), repackages it under a **new package name** and re-signs it on the phone itself, so a second copy installs next to the original with its own name, icon and data.
 
-[Download the latest release](https://github.com/Miladx75/MiCloner/releases/latest)
+[Download the latest release](https://github.com/Miladc38/MiCloner/releases/latest)
 
 ---
 
@@ -71,7 +71,7 @@ Mi Cloner takes an installed app (or an APK / app bundle file), repackages it un
 - Short, interruptible launch animation; launcher shortcuts; "What's new" sheet.
 
 ### Network use
-Mi Cloner has the INTERNET permission **only** for its own update check (`api.github.com/repos/Miladx75/MiCloner/releases/latest`) and the APK download from github.com. Nothing about you or your apps is sent. Turn "Check for updates" off and it never goes online.
+Mi Cloner has the INTERNET permission **only** for its own update check (`api.github.com/repos/Miladc38/MiCloner/releases/latest`) and the APK download from github.com. Nothing about you or your apps is sent. Turn "Check for updates" off and it never goes online.
 
 ### Known limits of repackaged clones
 Google Play Services sign-in, FCM push, in-app purchases, Play Integrity, native/VM anti-tamper (e.g. PairIP) and online license checks do not work in a repackaged clone. Apps that check their **own** signing certificate can be handled with **Bypass signature check** (above). For sign-in, apps that offer a browser or email login can use it with the "Sign in through the browser" option.
@@ -98,7 +98,7 @@ Google Play Services sign-in, FCM push, in-app purchases, Play Integrity, native
 Requirements: JDK 17, Android SDK (platform `android-37.2` for compile, `android-35` + build-tools `35.0.0` for the stub helper).
 
 ```bash
-git clone https://github.com/Miladx75/MiCloner.git
+git clone https://github.com/Miladc38/MiCloner.git
 cd MiCloner
 echo "sdk.dir=$ANDROID_HOME" > local.properties   # or export ANDROID_HOME
 ./gradlew :engine:test           # JVM tests of the cloning engine

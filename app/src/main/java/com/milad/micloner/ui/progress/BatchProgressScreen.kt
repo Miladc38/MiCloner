@@ -131,6 +131,7 @@ fun BatchProgressScreen(b: BatchState, onClose: () -> Unit) {
         Text(
             when {
                 b.finished -> stringResource(R.string.batch_done_title)
+                b.inInstallPhase -> stringResource(R.string.batch_installing)
                 b.kind == BatchKind.UPDATE -> stringResource(R.string.batch_updating)
                 b.kind == BatchKind.RESTORE -> stringResource(R.string.batch_restoring)
                 else -> stringResource(R.string.batch_cloning)
@@ -139,8 +140,11 @@ fun BatchProgressScreen(b: BatchState, onClose: () -> Unit) {
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            if (b.finished) stringResource(R.string.batch_done_body, b.doneCount, b.items.size)
-            else stringResource(R.string.batch_notif_title, b.current + 1, b.items.size),
+            when {
+                b.finished -> stringResource(R.string.batch_done_body, b.doneCount, b.items.size)
+                b.inInstallPhase -> stringResource(R.string.batch_install_notif_title, b.current + 1, b.items.size)
+                else -> stringResource(R.string.batch_notif_title, b.current + 1, b.items.size)
+            },
             style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant,
         )
         if (b.finished && b.notInstalledCount > 0) {
@@ -168,12 +172,18 @@ fun BatchProgressScreen(b: BatchState, onClose: () -> Unit) {
                 ItemRow(item, i, i == b.current && !b.finished, b.finished, RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
             }
         }
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (b.finished) {
+                if (b.notInstalledCount > 1) {
+                    Button(onClick = { graph.coordinator.installAllRemaining() }, shape = CircleShape) {
+                        Icon(painterResource(R.drawable.ms_download), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.batch_install_remaining, b.notInstalledCount), maxLines = 1)
+                    }
+                }
                 if (b.failedCount > 0) {
                     OutlinedButton(onClick = { graph.coordinator.retryFailed() }, shape = CircleShape) {
-                        Icon(painterResource(R.drawable.ms_refresh), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.batch_retry_failed, b.failedCount))
+                        Icon(painterResource(R.drawable.ms_refresh), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.batch_retry_failed, b.failedCount), maxLines = 1)
                     }
                 }
                 Button(
@@ -239,16 +249,35 @@ private fun ItemRow(item: CloneJobState, index: Int, active: Boolean, batchFinis
                         Text(stringResource(R.string.batch_item_not_installed), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                         if (batchFinished) NotInstalledActions(item, index, onClose = null, compact = true)
                     }
+                    JobPhase.FAILED -> {
+                        Text(
+                            stringResource(errorTitleRes(item.errorCode)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.error,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        item.errorDetail?.takeIf { it.isNotBlank() }?.let { detail ->
+                            Text(
+                                detail,
+                                style = MaterialTheme.typography.labelSmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                                color = c.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                     else -> Text(
                         stringResource(
                             when (item.phase) {
                                 JobPhase.QUEUED -> R.string.batch_queued
+                                JobPhase.BUILT -> R.string.batch_built_waiting
                                 JobPhase.DONE -> R.string.batch_item_done
                                 else -> R.string.progress_failed
                             }
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (item.phase == JobPhase.FAILED) c.error else c.onSurfaceVariant,
+                        color = if (item.phase == JobPhase.BUILT) c.primary else c.onSurfaceVariant,
                     )
                 }
             }
@@ -258,10 +287,13 @@ private fun ItemRow(item: CloneJobState, index: Int, active: Boolean, batchFinis
                     JobPhase.DONE -> Box(Modifier.size(26.dp).clip(CircleShape).background(c.tertiary), contentAlignment = Alignment.Center) {
                         Icon(painterResource(R.drawable.ms_check), null, tint = c.onTertiary, modifier = Modifier.size(16.dp))
                     }
+                    JobPhase.BUILT -> Box(Modifier.size(26.dp).clip(CircleShape).background(c.primaryContainer), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ms_check), null, tint = c.onPrimaryContainer, modifier = Modifier.size(16.dp))
+                    }
                     JobPhase.FAILED -> Icon(painterResource(R.drawable.ms_warning), null, tint = c.error)
                     JobPhase.NOT_INSTALLED -> Icon(painterResource(R.drawable.ms_info), null, tint = c.onSurfaceVariant)
                     JobPhase.QUEUED -> Text(digits((item.params.index)), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-                    else -> Text(stringResource(R.string.notif_progress_sub, (item.progress * 100).toInt().coerceIn(0, 100)), style = MaterialTheme.typography.labelSmall, color = c.primary)
+                    else -> Text(stringResource(R.string.notif_progress_sub, (item.itemProgress * 100).toInt().coerceIn(0, 100)), style = MaterialTheme.typography.labelSmall, color = c.primary)
                 }
             }
         }

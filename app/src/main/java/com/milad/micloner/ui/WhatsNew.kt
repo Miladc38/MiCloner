@@ -32,15 +32,8 @@ object WhatsNew {
     const val VERSION = 31
     val open = MutableStateFlow(false)
 
-    /** true once per update (not on a fresh install). */
-    fun shouldShow(context: Context): Boolean = runCatching {
-        val prefs = context.getSharedPreferences("boot", Context.MODE_PRIVATE)
-        val seen = prefs.getInt("changelog_seen", 0)
-        if (seen >= VERSION) return false
-        val pi = context.packageManager.getPackageInfo(context.packageName, 0)
-        val updated = pi.firstInstallTime != pi.lastUpdateTime
-        if (!updated) { markSeen(context); false } else true
-    }.getOrDefault(false)
+    /** Disabled so stale release notes are never shown after an update. */
+    fun shouldShow(context: Context): Boolean = false
 
     fun markSeen(context: Context) {
         context.getSharedPreferences("boot", Context.MODE_PRIVATE).edit().putInt("changelog_seen", VERSION).apply()

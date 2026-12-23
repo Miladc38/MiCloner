@@ -302,7 +302,7 @@ private fun UpdatesCard(count: Int, first: List<Triple<String, String, String>>,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(saffron), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ms_system_update), null, tint = Color(0xFF1B1300), modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ms_system_update), null, tint = com.milad.micloner.ui.theme.onAccentColor(saffron), modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -349,7 +349,7 @@ private fun StatusRow(a: HomeActions) {
     Column {
         Text(stringResource(R.string.home_status), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val ok = Color(0xFF16A34A)
+            val ok = c.tertiary
             StatusChip("Shizuku", stringResource(if (shizuku == ShizukuBridge.Status.READY) R.string.home_ready else R.string.home_off), if (shizuku == ShizukuBridge.Status.READY) ok else c.outline, R.drawable.ms_bolt, a.openSettings)
             StatusChip(stringResource(R.string.home_root), stringResource(if (root) R.string.home_on else R.string.home_off), if (root) ok else c.outline, R.drawable.ms_terminal, a.openSettings)
             StatusChip(stringResource(R.string.home_backups), (if (comp == "zstd") "zstd" else "gzip") + " · " + (if (kdf == "argon2id") "Argon2id" else "PBKDF2"), c.primary, R.drawable.ms_encrypted, a.openSettings)

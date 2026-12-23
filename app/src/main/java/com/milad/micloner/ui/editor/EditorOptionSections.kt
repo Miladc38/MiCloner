@@ -321,7 +321,7 @@ fun NetworkSection(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-            placeholder = { Text("Mozilla/5.0 ...") },
+            placeholder = { Text(stringResource(R.string.opt_user_agent_placeholder)) },
         )
         Spacer(Modifier.height(10.dp))
         Text(stringResource(R.string.opt_proxy_title), style = MaterialTheme.typography.bodyLarge)

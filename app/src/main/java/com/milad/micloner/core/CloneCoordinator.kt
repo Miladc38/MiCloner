@@ -80,72 +80,6 @@ data class CloneParams(
     val tags: List<String> = emptyList(),
 )
 
-/**
- * v2.2.1 [NOT_INSTALLED]: the clone was built fine but the user pressed Cancel on the system's install dialog. Not a
- * failure: the built APK(s) are kept until the screen is closed so "Install" and "Save" work without a rebuild.
- */
-enum class JobPhase { QUEUED, BUILDING, INSTALLING, WAITING_USER, DONE, FAILED, NOT_INSTALLED }
-
-data class CloneJobState(
-    val params: CloneParams,
-    val phase: JobPhase = JobPhase.BUILDING,
-    val progress: Float = 0f,
-    val step: CloneStep = CloneStep.PREPARE,
-    /** Error code (see strings `err_*`) and raw message. */
-    val errorCode: String? = null,
-    val errorDetail: String? = null,
-    /** v1.7.7 what "Remove ads" / "Allow screenshots" did in this build (null = not asked for). */
-    val code: CodePatchResult? = null,
-    /** v2.2.0 fine stage (null = not started / installing), where it ends, and which APK of the set (1-based). */
-    val stage: com.milad.micloner.engine.CloneStage? = null,
-    val until: Float = 0f,
-    val apk: Int = 0,
-    val apkCount: Int = 0,
-    /** v2.2.0 wall-clock of the build start and of the last progress update (ETA, throughput, smooth creep). */
-    val startedAt: Long = 0L,
-    val progressAt: Long = 0L,
-    /** v2.2.0 total size of the source APKs. */
-    val bytesTotal: Long = 0L,
-    /** v2.2.0 not enough storage: bytes needed / free (0 = unknown). */
-    val needBytes: Long = 0L,
-    val freeBytes: Long = 0L,
-) {
-    val finished get() = phase == JobPhase.DONE || phase == JobPhase.FAILED || phase == JobPhase.NOT_INSTALLED
-}
-
-/** v1.7.7 short build result of the code patches, shown on the progress screen and kept in the diagnostics. */
-data class CodePatchResult(
-    val adsAsked: Boolean,
-    val shotsAsked: Boolean,
-    /** network display names found in the app. */
-    val networks: List<String>,
-    val adEntries: Int,
-    val adComponents: Int,
-    val shotSites: Int,
-    /** "applied" / "nothing to patch" / "skipped: …" / "incomplete: …". */
-    val status: String,
-    /** v1.7.8: the app's own "wait for the ad" box/dialog call sites routed so it is not shown. */
-    val adWaitSites: Int = 0,
-) {
-    val ok get() = status == "applied" || status == "nothing to patch"
-}
-
-enum class BatchKind { CREATE, UPDATE, RESTORE }
-
-/** A queue of clone builds run one after another (batch clone, "update clones", restore). */
-data class BatchState(
-    val kind: BatchKind,
-    val items: List<CloneJobState>,
-    val current: Int,
-    val finished: Boolean = false,
-) {
-    val overall: Float get() = if (items.isEmpty()) 1f else items.sumOf { (if (it.finished) 1f else it.progress).toDouble() }.toFloat() / items.size
-    val doneCount get() = items.count { it.phase == JobPhase.DONE }
-    val failedCount get() = items.count { it.phase == JobPhase.FAILED }
-    /** v2.2.1 built, install cancelled by the user (Install / Save still possible). */
-    val notInstalledCount get() = items.count { it.phase == JobPhase.NOT_INSTALLED }
-    val isSingle get() = items.size == 1
-}
 
 /**
  * Runs engine -> installer -> repository. Work is a sequential queue: each install needs its own confirmation
@@ -360,6 +294,36 @@ class CloneCoordinator(private val graph: AppGraph) {
         running = graph.scope.launch {
             try { installBuilt(index, built, installOnly = true) }
             finally { _batch.update { it?.copy(finished = true) } }
+        }
+    }
+
+    /** Installs every built clone that was left in NOT_INSTALLED, one after another. */
+    fun installAllRemaining() {
+        val b = _batch.value ?: return
+        if (!b.finished) return
+        val targets = b.items.mapIndexedNotNull { idx, item ->
+            if (item.phase != JobPhase.NOT_INSTALLED) null
+            else kept[item.params.clonePackage]?.let { idx to it }
+        }
+        if (targets.isEmpty()) return
+        running?.cancel()
+        _batch.update { it?.copy(current = targets.first().first, finished = false) }
+        running = graph.scope.launch {
+            try {
+                for ((idx, built) in targets) {
+                    _batch.update { it?.copy(current = idx) }
+                    try {
+                        installBuilt(idx, built, installOnly = true)
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (t: Throwable) {
+                        DiagnosticsLog.event(graph.context, "install", "${built.params.clonePackage}: install error", t)
+                        setItem(idx) { it.copy(phase = JobPhase.FAILED, errorCode = "install_failure", errorDetail = t.message) }
+                    }
+                }
+            } finally {
+                _batch.update { it?.copy(finished = true) }
+            }
         }
     }
 
@@ -611,7 +575,16 @@ class CloneCoordinator(private val graph: AppGraph) {
                 kept[pFinal.clonePackage] = k
                 protectKept()
                 pendingInstalls.add(i to k)
-                setItem(i) { it.copy(params = pFinal, phase = JobPhase.QUEUED, progress = 0.8f, stage = null, progressAt = System.currentTimeMillis()) }
+                setItem(i) {
+                    it.copy(
+                        params = pFinal,
+                        phase = JobPhase.BUILT,
+                        progress = 0.8f,
+                        stage = null,
+                        progressAt = System.currentTimeMillis(),
+                        buildComplete = true,
+                    )
+                }
                 return
             }
         }
@@ -631,8 +604,17 @@ class CloneCoordinator(private val graph: AppGraph) {
         val base = if (installOnly) 0f else 0.8f
         val span = if (installOnly) 0.95f else 0.15f
         setItem(i) {
-            it.copy(params = pFinal, phase = JobPhase.INSTALLING, progress = base, stage = null, until = base + span, progressAt = System.currentTimeMillis(),
-                errorCode = null, errorDetail = null)
+            it.copy(
+                params = pFinal,
+                phase = JobPhase.INSTALLING,
+                progress = base,
+                stage = null,
+                until = base + span,
+                progressAt = System.currentTimeMillis(),
+                errorCode = null,
+                errorDetail = null,
+                buildComplete = installOnly || it.buildComplete,
+            )
         }
         val installStarted = System.currentTimeMillis()
         var keep = false

@@ -81,11 +81,18 @@ class Recovery(private val graph: AppGraph) {
     private fun cacheFile() = File(ctx.filesDir, "recovery/scan-cache.json").apply { parentFile?.mkdirs() }
 
     @Volatile private var scanJob: Job? = null
+    @Volatile private var lastAutoScanAt = 0L
 
-    /** Debounced background scan (package added/replaced). */
+    /** Debounced background scan with a short cooldown so batch installs don't trigger repeated full scans. */
     fun discoverAsync(reason: String) {
         if (scanJob?.isActive == true) return
-        scanJob = graph.scope.launch(Dispatchers.IO) { delay(600); runCatching { discover(reason) } }
+        val elapsed = System.currentTimeMillis() - lastAutoScanAt
+        val waitMs = if (elapsed in 0L..10_000L) maxOf(2_500L, 10_000L - elapsed) else 2_500L
+        scanJob = graph.scope.launch(Dispatchers.IO) {
+            delay(waitMs)
+            lastAutoScanAt = System.currentTimeMillis()
+            runCatching { discover(reason) }
+        }
     }
 
     data class ScanResult(val found: Int, val created: Int, val refreshed: Int, val keysMissing: Int, val notInstalled: Int, val oldKeys: Int = 0)

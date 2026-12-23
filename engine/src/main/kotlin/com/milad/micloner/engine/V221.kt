@@ -104,6 +104,25 @@ object InstallOutcome {
 }
 
 /**
+ * Monotonic progress calculation for two-phase batches (build every clone to 0..0.8, then install each from 0.8..1.0).
+ * Keeps the overall progress ring from jumping backward when phase 2 starts an item with installOnly = true.
+ */
+object BatchProgressMath {
+    const val BUILD_WEIGHT = 0.8f
+
+    fun itemOverall(finished: Boolean, builtWaiting: Boolean, installOnly: Boolean, progress: Float): Float = when {
+        finished -> 1f
+        builtWaiting -> BUILD_WEIGHT
+        installOnly -> BUILD_WEIGHT + progress.coerceIn(0f, 1f) * (1f - BUILD_WEIGHT)
+        else -> progress.coerceIn(0f, 1f)
+    }
+
+    fun overall(itemProgresses: List<Float>): Float =
+        if (itemProgresses.isEmpty()) 1f
+        else itemProgresses.sumOf { it.coerceIn(0f, 1f).toDouble() }.toFloat() / itemProgresses.size
+}
+
+/**
  * v2.2.1 "Save" for a built clone: one APK is copied as-is; a split set is written as a .apks (a plain zip of the APKs,
  * the format SAI and Mi Cloner's own file import read). Entries are STORED: APKs are already compressed and signed.
  */

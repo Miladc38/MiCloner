@@ -337,10 +337,10 @@ fun SettingsScreen(settings: AppSettings, onProgress: () -> Unit = {}, onDiagnos
                             runCatching {
                                 when (op) {
                                     KeyOp.BACKUP -> context.contentResolver.openOutputStream(uri)!!.use {
-                                        kotlinx.coroutines.runBlocking { BackupManager.export(graph, it, pw) }
+                                        BackupManager.export(graph, it, pw)
                                     }
                                     KeyOp.RESTORE -> context.contentResolver.openInputStream(uri)!!.use {
-                                        restored = kotlinx.coroutines.runBlocking { BackupManager.import(graph, it, pw) }
+                                        restored = BackupManager.import(graph, it, pw)
                                     }
                                 }
                             }

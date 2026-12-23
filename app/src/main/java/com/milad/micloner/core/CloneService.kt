@@ -107,11 +107,15 @@ class CloneService : Service() {
         if (b == null) return n.setContentTitle(getString(R.string.progress_building)).setProgress(0, 0, true)
         val cur = b.items.getOrNull(b.current)
         val title = if (b.isSingle) cur?.params?.label ?: getString(R.string.progress_building)
-        else getString(R.string.batch_notif_title, (b.current + 1).coerceAtMost(b.items.size), b.items.size)
+        else getString(
+            if (b.inInstallPhase) R.string.batch_install_notif_title else R.string.batch_notif_title,
+            (b.current + 1).coerceAtMost(b.items.size),
+            b.items.size,
+        )
         val pct = (b.overall * 100).toInt().coerceIn(0, 100)
         cur?.params?.let { p -> Notifications.largeIconFor(this, p)?.let { n.setLargeIcon(it) } }
         // v2.2.0: what the build is doing right now + time left, so a long game build never looks stuck
-        val stage = cur?.takeIf { !it.finished && it.phase != JobPhase.QUEUED }?.let { j ->
+        val stage = cur?.takeIf { !it.finished && it.phase != JobPhase.QUEUED && it.phase != JobPhase.BUILT }?.let { j ->
             BuildProgress.stageLine(this, j)
         }
         val eta = cur?.let { j -> BuildProgress.etaText(this, BuildProgress.etaMs(j)) }

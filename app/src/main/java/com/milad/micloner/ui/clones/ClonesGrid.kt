@@ -142,11 +142,13 @@ internal fun CloneIconImage(cell: CloneCell, size: Dp) {
 @Composable
 private fun StatusBadge(cell: CloneCell, modifier: Modifier) {
     val c = MaterialTheme.colorScheme
+    val saffron = LocalMiExtras.current.saffron
+    val onSaffron = com.milad.micloner.ui.theme.onAccentColor(saffron)
     val (bg, fg, icon) = when {
         !cell.installed -> Triple(c.error, c.onError, R.drawable.ms_download)
-        cell.record.keyMissing -> Triple(LocalMiExtras.current.saffron, Color(0xFF1B1300), R.drawable.ms_key)
+        cell.record.keyMissing -> Triple(saffron, onSaffron, R.drawable.ms_key)
         cell.frozen -> Triple(c.secondary, c.onSecondary, R.drawable.ms_ac_unit)
-        cell.outdated -> Triple(LocalMiExtras.current.saffron, Color(0xFF1B1300), R.drawable.ms_refresh)
+        cell.outdated -> Triple(saffron, onSaffron, R.drawable.ms_refresh)
         cell.record.locked -> Triple(c.primary, c.onPrimary, R.drawable.ms_lock)
         else -> return
     }

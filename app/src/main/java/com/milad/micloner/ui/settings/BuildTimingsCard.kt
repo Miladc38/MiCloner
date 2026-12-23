@@ -104,7 +104,13 @@ private val STEP_COLORS = mapOf(
     "dex & native" to Color(0xFFF97316), "write" to Color(0xFFEAB308), "sign" to Color(0xFF3B82F6), "install" to Color(0xFFA855F7),
 )
 
-private fun stepColor(s: String): Color = STEP_COLORS[s] ?: Color(0xFF64748B)
+@Composable
+private fun stepColor(s: String): Color = when (s) {
+    "prepare" -> MaterialTheme.colorScheme.outline
+    "sign" -> MaterialTheme.colorScheme.primary
+    "install" -> MaterialTheme.colorScheme.tertiary
+    else -> STEP_COLORS[s] ?: MaterialTheme.colorScheme.onSurfaceVariant
+}
 
 @Composable
 private fun stepLabel(s: String): String = when (s) {

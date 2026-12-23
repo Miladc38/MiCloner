@@ -16,6 +16,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -388,3 +389,6 @@ fun MiClonerTheme(
         )
     }
 }
+
+/** Readable foreground (dark ink or white) for any dynamic accent/saffron badge background. */
+fun onAccentColor(bg: Color): Color = if (bg.luminance() > 0.4f) Color(0xFF1B1300) else Color.White

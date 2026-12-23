@@ -7,15 +7,15 @@ import java.net.URI
 import java.security.MessageDigest
 
 /**
- * v1.4.0 self-update from GitHub releases (https://api.github.com/repos/Miladx75/MiCloner/releases/latest).
+ * Self-update from GitHub releases (https://api.github.com/repos/Miladc38/MiCloner/releases/latest).
  * Pure logic here (testable on the JVM); the HTTP + install side lives in the app (core/update/SelfUpdater).
  * A downloaded APK is installed only when its signer is Mi Cloner's release certificate.
  */
 object SelfUpdate {
-    const val API_LATEST = "https://api.github.com/repos/Miladx75/MiCloner/releases/latest"
-    const val RELEASES_PAGE = "https://github.com/Miladx75/MiCloner/releases"
-    /** Mi Cloner's release certificate (keystore/micloner-release.p12). */
-    const val RELEASE_CERT_SHA256 = "12d350eaabfcfce05781e2bda09ee5d9950d2cdf785f2388db6c321fb47baa8b"
+    const val API_LATEST = "https://api.github.com/repos/Miladc38/MiCloner/releases/latest"
+    const val RELEASES_PAGE = "https://github.com/Miladc38/MiCloner/releases"
+    /** Mi Cloner's release certificate (CN=Milad Kazemi). */
+    const val RELEASE_CERT_SHA256 = "8de712eb7214761320b39075f5456d31eaa65c226130074dc1ab0acf14981648"
     private val ALLOWED_HOSTS = setOf("github.com", "api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
 
     data class Release(val tag: String, val version: String, val name: String, val notes: String, val htmlUrl: String?,

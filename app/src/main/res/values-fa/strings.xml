@@ -205,14 +205,18 @@
     <string name="batch_colors_desc">هر نسخه رنگ و نشان عددی خودش را می‌گیرد</string>
     <string name="batch_button">ساختن %1$s کلون</string>
     <string name="batch_cloning">در حال کلون</string>
+    <string name="batch_installing">در حال نصب</string>
     <string name="batch_updating">به‌روزرسانی کلون‌ها</string>
     <string name="batch_restoring">بازیابی کلون‌ها</string>
     <string name="batch_notif_title">کلون %1$d از %2$d</string>
+    <string name="batch_install_notif_title">در حال نصب %1$d از %2$d</string>
     <string name="batch_done_title">همه تمام شد</string>
     <string name="batch_done_body">%1$d از %2$d آماده است</string>
     <string name="batch_queued">در صف</string>
+    <string name="batch_built_waiting">ساخته‌شد — آمادهٔ نصب</string>
     <string name="batch_item_done">نصب شد</string>
     <string name="batch_retry_failed">تلاش دوباره (%1$d)</string>
+    <string name="batch_install_remaining">نصب باقی‌مانده‌ها (%1$d)</string>
     <string name="batch_stop">توقف</string>
     <string name="batch_background">پنهان کردن</string>
     <string name="batch_tap_install">برای ادامهٔ صف، در پنجرهٔ سیستم «نصب» را بزنید.</string>
@@ -972,7 +976,7 @@
     <string name="upd_unskip">دیگر %s را رد نکن</string>
     <string name="upd_clones_title">به‌روزرسانی کلون‌ها</string>
     <string name="net_mi_title">Mi Cloner و اینترنت</string>
-    <string name="net_mi_body">Mi Cloner مجوز اینترنت را فقط برای به‌روزرسانی خودش دارد: از api.github.com آخرین نسخهٔ Miladx75/MiCloner را می‌پرسد و وقتی «دانلود» را بزنید، همان APK را از github.com می‌گیرد. هیچ چیز دیگری فرستاده نمی‌شود؛ نه آمار، نه تبلیغ، نه فهرست برنامه‌ها. «بررسی به‌روزرسانی» را خاموش کنید تا Mi Cloner هرگز آنلاین نشود.</string>
+    <string name="net_mi_body">Mi Cloner مجوز اینترنت را فقط برای به‌روزرسانی خودش دارد: از api.github.com آخرین نسخهٔ Miladc38/MiCloner را می‌پرسد و وقتی «دانلود» را بزنید، همان APK را از github.com می‌گیرد. هیچ چیز دیگری فرستاده نمی‌شود؛ نه آمار، نه تبلیغ، نه فهرست برنامه‌ها. «بررسی به‌روزرسانی» را خاموش کنید تا Mi Cloner هرگز آنلاین نشود.</string>
     <string name="net_clone_title">کلون‌ها و شبکه</string>
     <string name="net_clone_body">گزینه‌های شبکهٔ هر کلون (بدون اینترنت، مسدود کردن HTTP ساده، پیوندها، اطلاعات وای‌فای، مجوزهای شبکه) در صفحهٔ «شبکه» همان کلون در ویرایشگر است.</string>
     <string name="privacy_note_title">چه چیزی روی گوشی می‌ماند</string>

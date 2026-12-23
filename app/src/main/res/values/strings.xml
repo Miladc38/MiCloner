@@ -208,14 +208,20 @@
     <string name="batch_colors_desc">Each copy gets its own colour and number badge</string>
     <string name="batch_button">Make %1$s clones</string>
     <string name="batch_cloning">Cloning</string>
+    <string name="batch_installing">Installing</string>
     <string name="batch_updating">Updating clones</string>
     <string name="batch_restoring">Restoring clones</string>
     <string name="batch_notif_title">Clone %1$d of %2$d</string>
+    <string name="batch_install_notif_title">Installing %1$d of %2$d</string>
     <string name="batch_done_title">All done</string>
     <string name="batch_done_body">%1$d of %2$d ready</string>
     <string name="batch_queued">Waiting</string>
+    <string name="batch_built_waiting">Built — ready to install</string>
     <string name="batch_item_done">Installed</string>
     <string name="batch_retry_failed">Retry %1$d</string>
+    <string name="batch_install_remaining">Install remaining (%1$d)</string>
+    <string name="about_developer_name" translatable="false">Milad</string>
+    <string name="opt_user_agent_placeholder" translatable="false">Mozilla/5.0 …</string>
     <string name="batch_stop">Stop</string>
     <string name="batch_background">Hide</string>
     <string name="batch_tap_install">Tap Install in the system dialog to continue the queue.</string>
@@ -975,7 +981,7 @@
     <string name="upd_unskip">Stop skipping %s</string>
     <string name="upd_clones_title">Clone updates</string>
     <string name="net_mi_title">Mi Cloner on the internet</string>
-    <string name="net_mi_body">Mi Cloner has the Internet permission only for its own updates: it asks api.github.com for the latest release of Miladx75/MiCloner and, when you tap Download, fetches that APK from github.com. Nothing else is sent — no analytics, no ads, no app list. Turn “Check for updates” off and Mi Cloner never goes online.</string>
+    <string name="net_mi_body">Mi Cloner has the Internet permission only for its own updates: it asks api.github.com for the latest release of Miladc38/MiCloner and, when you tap Download, fetches that APK from github.com. Nothing else is sent — no analytics, no ads, no app list. Turn “Check for updates” off and Mi Cloner never goes online.</string>
     <string name="net_clone_title">Clones and the network</string>
     <string name="net_clone_body">Each clone’s network options (no internet, block plain HTTP, links, Wi-Fi info, network permissions) are on the clone’s own Network page in the editor.</string>
     <string name="privacy_note_title">What stays on your phone</string>

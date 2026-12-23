@@ -60,23 +60,27 @@ import com.milad.micloner.ui.components.LtrText
 /** v1.4.0: friendly name + icon per permission group. */
 private data class GroupLook(val title: Int, val icon: Int, val tint: Color)
 
-private fun groupLook(g: Group): GroupLook = when (g) {
-    Group.CAMERA -> GroupLook(R.string.pg_camera, R.drawable.ms_photo_camera, Color(0xFF7C4DFF))
-    Group.LOCATION -> GroupLook(R.string.pg_location, R.drawable.ms_location_on, Color(0xFF00B686))
-    Group.MICROPHONE -> GroupLook(R.string.pg_microphone, R.drawable.ms_mic, Color(0xFFFF5C8A))
-    Group.CONTACTS -> GroupLook(R.string.pg_contacts, R.drawable.ms_contacts, Color(0xFF2F80ED))
-    Group.SMS -> GroupLook(R.string.pg_sms, R.drawable.ms_sms, Color(0xFF00A3FF))
-    Group.PHONE -> GroupLook(R.string.pg_phone, R.drawable.ms_call, Color(0xFF34C759))
-    Group.MEDIA -> GroupLook(R.string.pg_media, R.drawable.ms_perm_media, Color(0xFFFF9F0A))
-    Group.CALENDAR -> GroupLook(R.string.pg_calendar, R.drawable.ms_calendar_month, Color(0xFFE5484D))
-    Group.SENSORS -> GroupLook(R.string.pg_sensors, R.drawable.ms_sensors, Color(0xFFBF5AF2))
-    Group.NEARBY -> GroupLook(R.string.pg_nearby, R.drawable.ms_bluetooth, Color(0xFF0A84FF))
-    Group.NOTIFICATIONS -> GroupLook(R.string.pg_notifications, R.drawable.ms_notifications, Color(0xFFFFB300))
-    Group.NETWORK -> GroupLook(R.string.pg_network, R.drawable.ms_public, Color(0xFF14B8A6))
-    Group.OVERLAY -> GroupLook(R.string.pg_overlay, R.drawable.ms_layers, Color(0xFFEC4899))
-    Group.ACCOUNTS -> GroupLook(R.string.pg_accounts, R.drawable.ms_account_circle, Color(0xFF6366F1))
-    Group.BACKGROUND -> GroupLook(R.string.pg_background, R.drawable.ms_schedule, Color(0xFF64748B))
-    Group.OTHER -> GroupLook(R.string.pg_other, R.drawable.ms_more_horiz, Color(0xFF8E8E93))
+@Composable
+private fun groupLook(g: Group): GroupLook {
+    val c = MaterialTheme.colorScheme
+    return when (g) {
+        Group.CAMERA -> GroupLook(R.string.pg_camera, R.drawable.ms_photo_camera, Color(0xFF7C4DFF))
+        Group.LOCATION -> GroupLook(R.string.pg_location, R.drawable.ms_location_on, Color(0xFF00B686))
+        Group.MICROPHONE -> GroupLook(R.string.pg_microphone, R.drawable.ms_mic, Color(0xFFFF5C8A))
+        Group.CONTACTS -> GroupLook(R.string.pg_contacts, R.drawable.ms_contacts, Color(0xFF2F80ED))
+        Group.SMS -> GroupLook(R.string.pg_sms, R.drawable.ms_sms, Color(0xFF00A3FF))
+        Group.PHONE -> GroupLook(R.string.pg_phone, R.drawable.ms_call, Color(0xFF34C759))
+        Group.MEDIA -> GroupLook(R.string.pg_media, R.drawable.ms_perm_media, Color(0xFFFF9F0A))
+        Group.CALENDAR -> GroupLook(R.string.pg_calendar, R.drawable.ms_calendar_month, Color(0xFFE5484D))
+        Group.SENSORS -> GroupLook(R.string.pg_sensors, R.drawable.ms_sensors, Color(0xFFBF5AF2))
+        Group.NEARBY -> GroupLook(R.string.pg_nearby, R.drawable.ms_bluetooth, Color(0xFF0A84FF))
+        Group.NOTIFICATIONS -> GroupLook(R.string.pg_notifications, R.drawable.ms_notifications, Color(0xFFFFB300))
+        Group.NETWORK -> GroupLook(R.string.pg_network, R.drawable.ms_public, Color(0xFF14B8A6))
+        Group.OVERLAY -> GroupLook(R.string.pg_overlay, R.drawable.ms_layers, Color(0xFFEC4899))
+        Group.ACCOUNTS -> GroupLook(R.string.pg_accounts, R.drawable.ms_account_circle, Color(0xFF6366F1))
+        Group.BACKGROUND -> GroupLook(R.string.pg_background, R.drawable.ms_schedule, c.onSurfaceVariant)
+        Group.OTHER -> GroupLook(R.string.pg_other, R.drawable.ms_more_horiz, c.outline)
+    }
 }
 
 /** Per permission: Keep, Remove (from the manifest) or Revoke (runtime, through Shizuku — manifest untouched). */

@@ -10,11 +10,11 @@ import java.io.File
 /** v1.4.0 self-update from GitHub releases: version compare, release JSON, APK asset choice, signer check. */
 class SelfUpdateTest {
     private val json = """
-        {"tag_name":"v1.4.1","name":"Mi Cloner v1.4.1","html_url":"https://github.com/Miladx75/MiCloner/releases/tag/v1.4.1",
+        {"tag_name":"v1.4.1","name":"Mi Cloner v1.4.1","html_url":"https://github.com/Miladc38/MiCloner/releases/tag/v1.4.1",
          "draft":false,"prerelease":false,"published_at":"2026-12-20T10:00:00Z",
          "body":"## What's new\n- **Faster** clones\n- Fix `crash`",
          "assets":[{"name":"checksums.txt","size":120,"browser_download_url":"https://x/c.txt","content_type":"text/plain"},
-                   {"name":"MiCloner-v1.4.1.apk","size":5200000,"browser_download_url":"https://github.com/Miladx75/MiCloner/releases/download/v1.4.1/MiCloner-v1.4.1.apk","content_type":"application/vnd.android.package-archive"}]}
+                   {"name":"MiCloner-v1.4.1.apk","size":5200000,"browser_download_url":"https://github.com/Miladc38/MiCloner/releases/download/v1.4.1/MiCloner-v1.4.1.apk","content_type":"application/vnd.android.package-archive"}]}
     """.trimIndent()
 
     @Test
@@ -35,7 +35,7 @@ class SelfUpdateTest {
         assertEquals("1.4.1", r.version)
         assertEquals("MiCloner-v1.4.1.apk", r.apkName)
         assertEquals(5200000L, r.apkSize)
-        assertTrue(r.apkUrl!!.startsWith("https://github.com/Miladx75/MiCloner/releases/download/"))
+        assertTrue(r.apkUrl!!.startsWith("https://github.com/Miladc38/MiCloner/releases/download/"))
         assertTrue(r.notes.contains("**Faster**"))
         assertNull(SelfUpdate.parseRelease("""{"tag_name":"v9","draft":true,"assets":[]}"""))
         // only github.com / objects.githubusercontent.com download hosts are accepted

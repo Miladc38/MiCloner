@@ -268,12 +268,12 @@ fun InAppLockSection(
 /** A miniature of the calculator the clone opens with ("۱۲۳۴ =" glowing on the "=" key). */
 @Composable
 fun CalculatorPreview(modifier: Modifier = Modifier) {
-    val dark = LocalMiExtras.current.isDark
-    val bg = if (dark) Color(0xFF0E1015) else Color(0xFFF6F7FB)
-    val key = if (dark) Color(0xFF1C1F27) else Color.White
-    val op = if (dark) Color(0xFF173733) else Color(0xFFDDF3EF)
-    val fn = if (dark) Color(0xFF2A2F3B) else Color(0xFFEEE7DC)
-    val txt = if (dark) Color(0xFFF2F4F8) else Color(0xFF15171E)
+    val scheme = MaterialTheme.colorScheme
+    val bg = scheme.surfaceContainerLowest
+    val key = scheme.surfaceContainer
+    val op = scheme.primaryContainer
+    val fn = scheme.secondaryContainer
+    val txt = scheme.onSurface
     val glow = rememberInfiniteTransition(label = "glow")
     val pulse by glow.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "p")
     val appear = remember { Animatable(0.85f) }
@@ -282,7 +282,7 @@ fun CalculatorPreview(modifier: Modifier = Modifier) {
         Column(
             modifier.graphicsLayer { scaleX = appear.value; scaleY = appear.value }
                 .clip(RoundedCornerShape(26.dp)).background(bg)
-                .border(1.dp, Color.White.copy(alpha = if (dark) 0.06f else 0f), RoundedCornerShape(26.dp))
+                .border(1.dp, scheme.outlineVariant, RoundedCornerShape(26.dp))
                 .padding(12.dp),
         ) {
             Text("1234", color = txt, fontSize = 26.sp, fontWeight = FontWeight.Light, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End)
@@ -293,10 +293,16 @@ fun CalculatorPreview(modifier: Modifier = Modifier) {
                     r.forEach { k ->
                         val isEq = k == "="
                         val col = when {
-                            isEq -> Brand.Firouzeh
+                            isEq -> scheme.primary
                             k in listOf("÷", "×", "−", "+") -> op
                             k in listOf("C", "( )", "%") -> fn
                             else -> key
+                        }
+                        val fg = when {
+                            isEq -> scheme.onPrimary
+                            col == op -> scheme.onPrimaryContainer
+                            col == fn -> scheme.onSecondaryContainer
+                            else -> txt
                         }
                         Box(
                             Modifier.weight(1f).aspectRatio(1.25f).padding(vertical = 2.5.dp)
@@ -304,7 +310,7 @@ fun CalculatorPreview(modifier: Modifier = Modifier) {
                                 .clip(RoundedCornerShape(50)).background(col),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(k, color = if (isEq) Color.White else if (col == op) Brand.Firouzeh else txt, fontSize = 12.sp)
+                            Text(k, color = fg, fontSize = 12.sp)
                         }
                     }
                 }
