@@ -265,7 +265,9 @@ data class CloneOptions(
         }
         // v2.5.2
         if (allowScreenSleep && !keepScreenOn) put("ui.allowScreenSleep", "1")
-        timeZone.replace("\r", "").replace("\n", "").trim().takeIf { it.isNotEmpty() }?.let { put("ui.timeZone", it) }
+        timeZone.replace("\r", "").replace("\n", "").trim()
+            .takeIf { com.milad.micloner.stub.StubConfig.isValidTimeZoneId(it) }
+            ?.let { put("ui.timeZone", it) }
         // v1.6.0: lock (PIN / pattern) and calculator disguise are independent, each with its own secret.
         if (lockActive || disguiseActive) {
             put("lock.type", if (lockActive) lockType else "")

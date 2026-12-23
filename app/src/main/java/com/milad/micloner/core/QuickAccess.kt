@@ -27,7 +27,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 /**
  * v1.4.0 #37 Quick Settings tile: "Clone updates" — shows how many clones are behind their original and opens
@@ -69,7 +68,10 @@ class ClonesWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try { ids.forEach { mgr.updateAppWidget(it, build(context)) } } finally { pending.finish() }
+            try {
+                val views = build(context)
+                ids.forEach { mgr.updateAppWidget(it, views) }
+            } finally { pending.finish() }
         }
     }
 
@@ -88,10 +90,10 @@ class ClonesWidgetProvider : AppWidgetProvider() {
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids))
         }
 
-        private fun build(context: Context): RemoteViews {
+        private suspend fun build(context: Context): RemoteViews {
             val graph = (context.applicationContext as MiClonerApp).graph
             val pm = context.packageManager
-            val records: List<CloneRecord> = runCatching { runBlocking { graph.clones.clones.first() } }.getOrDefault(emptyList())
+            val records: List<CloneRecord> = runCatching { graph.clones.clones.first() }.getOrDefault(emptyList())
                 .filter { r -> runCatching { pm.getApplicationInfo(r.clonePackage, 0) }.isSuccess }
                 .sortedByDescending { maxOf(it.updatedAt, it.createdAt) }
                 .take(4)

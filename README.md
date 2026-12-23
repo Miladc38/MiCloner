@@ -1,7 +1,7 @@
 # Mi Cloner
 
 **Clone Android apps and customize everything — name, icon, version, device profile, data export/import.**
-Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.5.2**.
+Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.5.3**.
 
 Mi Cloner takes an installed app (or an APK / app bundle file), repackages it under a **new package name** and re-signs it on the phone itself, so a second copy installs next to the original with its own name, icon and data.
 

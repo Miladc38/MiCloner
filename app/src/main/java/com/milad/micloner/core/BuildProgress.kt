@@ -13,6 +13,8 @@ import com.milad.micloner.engine.ProgressPlan
 object BuildProgress {
 
     fun stageRes(job: CloneJobState): Int = when {
+        job.phase == JobPhase.QUEUED -> R.string.batch_queued
+        job.phase == JobPhase.BUILT -> R.string.batch_built_waiting
         job.phase == JobPhase.INSTALLING || job.phase == JobPhase.WAITING_USER -> R.string.stage_install
         else -> when (job.stage) {
             null, CloneStage.ANALYSE -> R.string.stage_analyse
@@ -34,7 +36,7 @@ object BuildProgress {
 
     /** Raw time left at the pace so far (null while it would be a guess). */
     fun etaMs(job: CloneJobState, now: Long = System.currentTimeMillis()): Long? {
-        if (job.finished || job.startedAt <= 0L || job.phase == JobPhase.WAITING_USER) return null
+        if (job.finished || job.startedAt <= 0L || job.phase == JobPhase.QUEUED || job.phase == JobPhase.BUILT || job.phase == JobPhase.WAITING_USER) return null
         return ProgressPlan.etaMs(job.progress, now - job.startedAt)
     }
 

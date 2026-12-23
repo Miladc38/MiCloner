@@ -76,7 +76,7 @@ data class SettingsCategory(val key: String, val title: Int, val subtitle: Int, 
 
 val SETTINGS_CATEGORIES = listOf(
     SettingsCategory("appearance", R.string.settings_appearance, R.string.cat_appearance_sub, R.drawable.ms_palette, Color(0xFF7C4DFF)),
-    SettingsCategory("notifications", R.string.cat_notifications, R.string.cat_notifications_sub, R.drawable.ms_notifications, Color(0xFFFFB300)),
+    SettingsCategory("notifications", R.string.cat_notifications, R.string.cat_notifications_sub, R.drawable.ms_notifications, Color(0xFFD97706)),
     SettingsCategory("updates", R.string.cat_updates, R.string.cat_updates_sub, R.drawable.ms_system_update, Color(0xFF00B686)),
     SettingsCategory("network", R.string.sec_network, R.string.cat_network_sub, R.drawable.ms_public, Color(0xFF14B8A6)),
     SettingsCategory("privacy", R.string.section_privacy, R.string.cat_privacy_sub, R.drawable.ms_shield, Color(0xFF2F80ED)),
