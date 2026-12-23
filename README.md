@@ -1,7 +1,7 @@
 # Mi Cloner
 
 **Clone Android apps and customize everything — name, icon, version, device profile, data export/import.**
-Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.4.1**.
+Kotlin + Jetpack Compose (Material 3 Expressive). Current version: **2.4.2**.
 
 Mi Cloner takes an installed app (or an APK / app bundle file), repackages it under a **new package name** and re-signs it on the phone itself, so a second copy installs next to the original with its own name, icon and data.
 
@@ -69,6 +69,9 @@ Mi Cloner takes an installed app (or an APK / app bundle file), repackages it un
 - Light / dark / AMOLED themes, dynamic color, 17 colour themes and your own; layout styles (spacing, corners, cards, grid or list); contrast levels (Standard / Medium / High or follow the phone), calm or expressive motion, Vazirmatn or the phone's font.
 - Fully right-to-left aware; Persian and English (follows the phone, selectable in the app).
 - Short, interruptible launch animation; launcher shortcuts; "What's new" sheet.
+
+### New in 2.4.2
+- **Removed clone diagnostics injection (`Breadcrumbs`):** completely deleted the `v2.3.4` `Breadcrumbs` timeline/environment collector and all of its hooks from `StubFactory` and `CrashRecorder`, fixing the universal clone launch crash (`NullPointerException` before `Application.attach()`) and keeping clones lean.
 
 ### New in 2.4.1
 - **Signature spoof proxy fix (`SigKill`):** uses `SigKill`'s own class loader for the `IPackageManager` proxy so `ProxyMarker` is visible on Android ART instead of silently failing with `IllegalArgumentException`, and handles `hasSigningCertificate` by UID.

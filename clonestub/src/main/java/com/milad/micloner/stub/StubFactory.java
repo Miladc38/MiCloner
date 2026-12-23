@@ -65,8 +65,6 @@ public class StubFactory extends AppComponentFactory {
         if (aInfo != null) { StubConfig.dataDir = aInfo.dataDir; StubConfig.apkPath = aInfo.sourceDir; }
         // v1.7.1: record crashes from the earliest point (a failure while the app's own factory or class loader starts)
         if (!isDataProcess() && !isIsolated()) CrashRecorder.install(aInfo, ignoreCrashes(cl));
-        // v2.3.4 diagnostics: start the clone timeline from the earliest point.
-        if (!isDataProcess() && !isIsolated()) { Breadcrumbs.bind(aInfo); Breadcrumbs.note("class loader started"); }
         if (!isDataProcess()) IdentityApplier.apply(cl, aInfo);
         // v1.7.0 loader-mode clones: runtime name redirect before any app code runs
         if (!isDataProcess() && !isIsolated()) LoaderBridge.maybeInstall(cl, aInfo);
@@ -93,8 +91,6 @@ public class StubFactory extends AppComponentFactory {
         else if (!isolated && cfg.clearCache) StubUi.clearCache(sInfo, Application.getProcessName());
         AppComponentFactory d = delegate(cl);
         Application app = d != null ? d.instantiateApplication(cl, className) : super.instantiateApplication(cl, className);
-        // v2.3.4 diagnostics: capture a Context + watch activities so a silent protection screen is no longer invisible.
-        if (!isolated && app != null) { Breadcrumbs.bindApp(app); Breadcrumbs.note("application created: " + className); }
         // v1.3 runtime options: callbacks list exists from construction, registering before attach() is safe.
         if (!isolated && cfg.anyUi() && app != null) {
             try { app.registerActivityLifecycleCallbacks(new StubUi(cfg)); } catch (Throwable t) { android.util.Log.w("MiClonerStub", "ui options", t); }
@@ -141,7 +137,6 @@ public class StubFactory extends AppComponentFactory {
             if (!cfg.bypassSig) return;
             String pkg = aInfo != null ? aInfo.packageName : Application.getProcessName();
             SigKill.install(pkg, cfg.origSig);
-            Breadcrumbs.note("signature spoof installed");
         } catch (Throwable t) {
             android.util.Log.w("MiClonerStub", "bypass signature", t);
         }
