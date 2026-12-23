@@ -2046,4 +2046,12 @@
     <string name="opt_proxy_off">خاموش</string>
     <string name="opt_make_debuggable">قابل دیباگ کردن (توسعه‌دهنده)</string>
     <string name="opt_make_debuggable_desc">مقدار android:debuggable=\"true\" را تنظیم می‌کند تا ابزارهای دیباگ متصل شوند. برای استفادهٔ عادی خاموش بگذارید.</string>
+    <string name="deny_vibrate">لرزش</string>
+    <string name="opt_allow_screen_sleep">اجازهٔ خاموش شدن صفحه</string>
+    <string name="opt_allow_screen_sleep_desc">پرچم FLAG_KEEP_SCREEN_ON را پاک می‌کند تا برنامه بی‌دلیل صفحه را روشن نگه ندارد.</string>
+    <string name="opt_timezone">منطقه زمانی سفارشی (جاوا)</string>
+    <string name="opt_timezone_desc">منطقه زمانی پیش‌فرض APIهای جاوا و کاتلین (Calendar، DateFormat، java.time) را فقط داخل این کلون تغییر می‌دهد. روی کد native و ساعت سرور اثر ندارد.</string>
+    <string name="opt_tz_keep">سیستم</string>
+    <string name="opt_tz_more">بیشتر…</string>
+    <string name="opt_tz_search">جست‌وجوی منطقه زمانی (مثلاً Tehran یا UTC)</string>
 </resources>

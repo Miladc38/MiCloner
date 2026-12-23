@@ -71,6 +71,7 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
             Window w = a.getWindow();
             if (w == null) return;
             if (cfg.uiAllowShots) w.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            if (cfg.uiAllowScreenSleep) w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             // #15 / #38: blank Recents preview (API 33 has a real switch; older phones use FLAG_SECURE while paused)
             if ((cfg.uiHideRecents || cfg.lockEnabled()) && Build.VERSION.SDK_INT >= 33) a.setRecentsScreenshotEnabled(false);
         } catch (Throwable t) { log("v15 created", t); }
@@ -91,13 +92,31 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
             Window w = a.getWindow();
             if (w == null) return;
             if (cfg.uiAllowShots) w.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            if (cfg.uiAllowScreenSleep) {
+                w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                clearViewKeepScreenOn(w.getDecorView(), 0);
+                final WeakReference<Activity> ref = new WeakReference<Activity>(a);
+                main.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            Activity act = ref.get();
+                            if (act == null || act.isFinishing()) return;
+                            Window win = act.getWindow();
+                            if (win != null) {
+                                win.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                                clearViewKeepScreenOn(win.getDecorView(), 0);
+                            }
+                        } catch (Throwable ignored) { }
+                    }
+                }, 400);
+            }
             if (Build.VERSION.SDK_INT < 33 && (cfg.uiHideRecents || cfg.lockEnabled()) && !cfg.uiSecure && !isGate(a)) {
                 // remove the flag we set in onPause (pre-33 Recents trick); never touch an app that asked for it itself
                 Object mine = w.getDecorView().getTag(0x7e7e0003);
                 if (Boolean.TRUE.equals(mine)) { w.clearFlags(WindowManager.LayoutParams.FLAG_SECURE); w.getDecorView().setTag(0x7e7e0003, null); }
             }
             if (cfg.uiAllowShots) { sweepSecure(); main.postDelayed(new Runnable() { @Override public void run() { sweepSecure(); } }, 400); }
-            if (cfg.uiAllowShots || cfg.noAutofill) installListeners(a, w);
+            if (cfg.uiAllowShots || cfg.uiAllowScreenSleep || cfg.noAutofill) installListeners(a, w);
             if (cfg.noAutofill) noAutofillTree(w.getDecorView());
             if (!isGate(a) && Gate.needsLock(cfg)) { showGate(a); return; }
             if (cfg.askBatteryUnrestricted && !batteryAsked && !isGate(a)) { batteryAsked = true; askIgnoreBattery(a); }
@@ -166,21 +185,29 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
         if (decor.getTag(TAG_LISTENERS) != null) return;
         decor.setTag(TAG_LISTENERS, Boolean.TRUE);
         ViewTreeObserver vto = decor.getViewTreeObserver();
-        if (cfg.uiAllowShots) {
-            // apps that set FLAG_SECURE later (a screen at a time) get it cleared again on their next layout pass
+        if (cfg.uiAllowShots || cfg.uiAllowScreenSleep) {
+            // apps that set FLAG_SECURE / FLAG_KEEP_SCREEN_ON later (a screen at a time) get it cleared again on layout
             vto.addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
                 @Override public void onGlobalLayout() {
                     try {
-                        if ((w.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0 && !Boolean.TRUE.equals(decor.getTag(0x7e7e0003)))
+                        int flags = w.getAttributes().flags;
+                        if (cfg.uiAllowShots && (flags & WindowManager.LayoutParams.FLAG_SECURE) != 0 && !Boolean.TRUE.equals(decor.getTag(0x7e7e0003)))
                             w.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                        if (cfg.uiAllowScreenSleep && (flags & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0)
+                            w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     } catch (Throwable ignored) { }
                 }
             });
             vto.addOnWindowFocusChangeListener(new ViewTreeObserver.OnWindowFocusChangeListener() {
                 @Override public void onWindowFocusChanged(boolean hasFocus) {
-                    try { if (hasFocus) w.clearFlags(WindowManager.LayoutParams.FLAG_SECURE); } catch (Throwable ignored) { }
+                    try {
+                        if (hasFocus) {
+                            if (cfg.uiAllowShots) w.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                            if (cfg.uiAllowScreenSleep) w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                        }
+                    } catch (Throwable ignored) { }
                     // focus moved to a dialog / popup window of this app: its window gets the same treatment
-                    if (!hasFocus) main.postDelayed(new Runnable() { @Override public void run() { sweepSecure(); } }, 150);
+                    if (cfg.uiAllowShots && !hasFocus) main.postDelayed(new Runnable() { @Override public void run() { sweepSecure(); } }, 150);
                 }
             });
         }
@@ -191,6 +218,18 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
                 }
             });
         }
+    }
+
+    /** Clears View.keepScreenOn across the view hierarchy using public SDK calls (bounded depth). */
+    private static void clearViewKeepScreenOn(View v, int depth) {
+        if (v == null || depth > 60) return;
+        try {
+            if (v.getKeepScreenOn()) v.setKeepScreenOn(false);
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) clearViewKeepScreenOn(g.getChildAt(i), depth + 1);
+            }
+        } catch (Throwable ignored) { }
     }
 
     /**

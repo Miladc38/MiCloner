@@ -162,6 +162,9 @@ data class CloneOptions(
     val proxyType: String = "http",
     val proxyHost: String = "",
     val proxyPort: Int = 0,
+    // L. v2.5.2 options (#18 allow screen to sleep, #22 custom Java timezone)
+    val allowScreenSleep: Boolean = false,
+    val timeZone: String = "",
 ) {
     fun toJson(): String = JSONObject().apply {
         put("hideIcon", hideIcon); put("pinShortcut", pinShortcut); put("shareMenu", shareMenu); put("textMenu", textMenu)
@@ -186,6 +189,7 @@ data class CloneOptions(
         put("maxBrightness", maxBrightness); put("forceDark", forceDark); put("fontScale", fontScale.toDouble())
         put("clearCacheOnExit", clearCacheOnExit); put("userAgent", userAgent)
         put("proxyType", proxyType); put("proxyHost", proxyHost); put("proxyPort", proxyPort)
+        put("allowScreenSleep", allowScreenSleep); put("timeZone", timeZone)
         minSdk?.let { put("minSdk", it) }; targetSdk?.let { put("targetSdk", it) }; installLocation?.let { put("installLocation", it) }
         largeHeap?.let { put("largeHeap", it) }; supportsRtl?.let { put("supportsRtl", it) }; extractNativeLibs?.let { put("extractNativeLibs", it) }
     }.toString()
@@ -259,6 +263,9 @@ data class CloneOptions(
             put("net.proxyHost", cleanHost)
             put("net.proxyPort", proxyPort.toString())
         }
+        // v2.5.2
+        if (allowScreenSleep && !keepScreenOn) put("ui.allowScreenSleep", "1")
+        timeZone.replace("\r", "").replace("\n", "").trim().takeIf { it.isNotEmpty() }?.let { put("ui.timeZone", it) }
         // v1.6.0: lock (PIN / pattern) and calculator disguise are independent, each with its own secret.
         if (lockActive || disguiseActive) {
             put("lock.type", if (lockActive) lockType else "")
@@ -279,10 +286,10 @@ data class CloneOptions(
     /** #39 the calculator disguise is on and has its own code. */
     val disguiseActive: Boolean get() = calcDisguise && gateCodeHash != null
 
-    val needsStub: Boolean get() = loader || ignoreCrashes || noScreenshots || keepScreenOn || fullscreen || clearCache || locale.isNotEmpty() ||
+    val needsStub: Boolean get() = loader || ignoreCrashes || noScreenshots || keepScreenOn || allowScreenSleep || fullscreen || clearCache || locale.isNotEmpty() ||
         allowScreenshots || hideRecentsPreview || exitOnScreenOff || incognito || clearNotifsOnExit || noAutofill || lockActive || disguiseActive ||
         bypassSignatureCheck || maxBrightness || forceDark || fontScale in 0.6f..2.0f || clearCacheOnExit || askBatteryUnrestricted ||
-        userAgent.isNotBlank() || (proxyHost.isNotBlank() && proxyPort in 1..65535)
+        userAgent.isNotBlank() || timeZone.isNotBlank() || (proxyHost.isNotBlank() && proxyPort in 1..65535)
 
     /** ABIs to leave out: every known ABI this phone can't run (never one it supports). */
     fun abisToDrop(): Set<String> = if (!dropAbis) emptySet() else KNOWN_ABIS - Build.SUPPORTED_ABIS.toSet()
@@ -325,6 +332,7 @@ data class CloneOptions(
             "mic" to listOf("RECORD_AUDIO"),
             "location" to listOf("COARSE_LOCATION", "FINE_LOCATION"),
             "clipboard" to listOf("READ_CLIPBOARD"),
+            "vibrate" to listOf("VIBRATE"),
         )
 
         /** 1.5.0 options: "inAppLock" pin / bio → PIN lock; with the calculator on, the calculator alone guarded the app. */
@@ -390,6 +398,8 @@ data class CloneOptions(
                 proxyType = o.optString("proxyType", "http"),
                 proxyHost = o.optString("proxyHost", ""),
                 proxyPort = o.optInt("proxyPort", 0).let { if (it in 1..65535) it else 0 },
+                allowScreenSleep = o.optBoolean("allowScreenSleep"),
+                timeZone = o.optString("timeZone", ""),
             )
         }.getOrNull()
     }

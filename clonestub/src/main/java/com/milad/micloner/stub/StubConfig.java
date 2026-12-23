@@ -69,6 +69,9 @@ public final class StubConfig {
     /** Per-clone Java proxy: "http" or "socks", host, port (0 = off). */
     public final String proxyType, proxyHost;
     public final int proxyPort;
+    // v2.5.2 options (#18 allow screen to sleep, #22 per-clone Java timezone)
+    public final boolean uiAllowScreenSleep;
+    public final String timeZone;
 
     private StubConfig(Properties p) {
         hostPackage = p.getProperty("hostPackage", "com.milad.micloner");
@@ -133,6 +136,9 @@ public final class StubConfig {
         int pp = 0;
         try { pp = Integer.parseInt(p.getProperty("net.proxyPort", "0")); } catch (NumberFormatException ignored) { }
         proxyPort = (pp >= 1 && pp <= 65535) ? pp : 0;
+        uiAllowScreenSleep = "1".equals(p.getProperty("ui.allowScreenSleep")) && !uiKeepScreenOn;
+        String rawTz = p.getProperty("ui.timeZone", "").trim();
+        timeZone = isValidTimeZoneId(rawTz) ? rawTz : "";
         raw = p;
     }
 
@@ -148,7 +154,7 @@ public final class StubConfig {
 
     /** Any v1.5.0+ runtime option that needs the lifecycle callbacks. */
     public boolean anyRuntime() {
-        return uiAllowShots || uiHideRecents || exitOnScreenOff || clearNotifsOnExit || noAutofill || lockEnabled()
+        return uiAllowShots || uiAllowScreenSleep || uiHideRecents || exitOnScreenOff || clearNotifsOnExit || noAutofill || lockEnabled()
                 || clearCacheOnExit || askBatteryUnrestricted;
     }
 
@@ -193,6 +199,18 @@ public final class StubConfig {
                 if (v == null) p.remove(k); else p.setProperty(k, v);
             }
         } catch (Throwable ignored) { }
+    }
+
+    public static boolean isValidTimeZoneId(String id) {
+        if (id == null) return false;
+        String s = id.trim();
+        if (s.length() == 0) return false;
+        if ("UTC".equals(s) || "GMT".equals(s)) return true;
+        if (s.matches("^GMT[+-](?:(?:0?[0-9]|1[0-3])(?::[0-5][0-9])?|14(?::00)?)$")) return true;
+        for (String avail : java.util.TimeZone.getAvailableIDs()) {
+            if (avail.equals(s)) return true;
+        }
+        return false;
     }
 
     public static byte[] unhex(String s) {

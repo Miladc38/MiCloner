@@ -26,7 +26,18 @@ public final class StubUi implements Application.ActivityLifecycleCallbacks {
 
     private static void log(String m, Throwable t) { try { android.util.Log.w("MiClonerStub", m, t); } catch (Throwable ignored) { } }
 
+    private static volatile boolean tzApplied;
     private static volatile boolean netApplied;
+
+    /** v2.5.2 Java/Kotlin process-default timezone (StubConfig already validates the ID so Java never falls back to GMT). */
+    static void applyTimeZone(StubConfig cfg) {
+        if (tzApplied || cfg == null) return;
+        tzApplied = true;
+        if (cfg.timeZone.length() == 0) return;
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(cfg.timeZone));
+        } catch (Throwable t) { log("timeZone", t); }
+    }
 
     /** v2.5.0 Java-stack User-Agent and HTTP/SOCKS proxy (applied before app code runs; after IdentityApplier). */
     static void applyNetworkProps(StubConfig cfg) {

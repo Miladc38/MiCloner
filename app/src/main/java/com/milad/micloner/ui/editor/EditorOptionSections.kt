@@ -386,7 +386,7 @@ fun DisplaySection(
     orientation: Int?, onOrientation: (Int?) -> Unit, resizeable: Boolean, onResizeable: (Boolean) -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
-    val changed = o.fullscreen || o.keepScreenOn || o.locale.isNotEmpty() || orientation != null || resizeable ||
+    val changed = o.fullscreen || o.keepScreenOn || o.allowScreenSleep || o.locale.isNotEmpty() || o.timeZone.isNotEmpty() || orientation != null || resizeable ||
         o.pictureInPicture || o.maxBrightness || o.forceDark || o.fontScale > 0f || o.softInputMode.isNotEmpty()
     val needs9 = stubBlocked(o)
     CollapsibleSection("display", stringResource(R.string.sec_display), R.drawable.ms_open_in_full, changed) {
@@ -407,7 +407,16 @@ fun DisplaySection(
         AnimatedVisibility(o.fullscreen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             OptRow(R.string.opt_cutout, null, o.cutout, { set(o.copy(cutout = it)) }, blocked = needs9)
         }
-        OptRow(R.string.opt_keep_screen_on, R.string.opt_keep_screen_on_desc, o.keepScreenOn, { set(o.copy(keepScreenOn = it)) }, blocked = needs9)
+        OptRow(
+            R.string.opt_keep_screen_on, R.string.opt_keep_screen_on_desc, o.keepScreenOn,
+            { set(o.copy(keepScreenOn = it, allowScreenSleep = if (it) false else o.allowScreenSleep)) },
+            blocked = needs9,
+        )
+        OptRow(
+            R.string.opt_allow_screen_sleep, R.string.opt_allow_screen_sleep_desc, o.allowScreenSleep,
+            { set(o.copy(allowScreenSleep = it, keepScreenOn = if (it) false else o.keepScreenOn)) },
+            blocked = needs9,
+        )
         OptRow(R.string.opt_max_brightness, R.string.opt_max_brightness_desc, o.maxBrightness, { set(o.copy(maxBrightness = it)) }, blocked = needs9)
         OptRow(R.string.opt_force_dark, R.string.opt_force_dark_desc, o.forceDark, { set(o.copy(forceDark = it)) },
             blocked = stringResource(R.string.chip_android10).takeIf { sdk < 29 } ?: needs9)
@@ -456,6 +465,54 @@ fun DisplaySection(
                         label = { Text(name, style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Content)) })
                 }
             }
+        }
+        // timezone
+        Spacer(Modifier.height(10.dp))
+        var showTzPicker by remember { mutableStateOf(false) }
+        Text(stringResource(R.string.opt_timezone), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.opt_timezone_desc), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        needs9?.let { SmallChip(it) }
+        Spacer(Modifier.height(6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+                selected = o.timeZone.isEmpty(),
+                enabled = needs9 == null,
+                onClick = { set(o.copy(timeZone = "")) },
+                label = { Text(stringResource(R.string.opt_tz_keep), style = MaterialTheme.typography.labelMedium) },
+                shape = CircleShape,
+            )
+            if (o.timeZone.isNotEmpty() && o.timeZone !in CURATED_TIMEZONES) {
+                FilterChip(
+                    selected = true,
+                    enabled = needs9 == null,
+                    onClick = { showTzPicker = true },
+                    label = { Text(o.timeZone, style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr)) },
+                    shape = CircleShape,
+                )
+            }
+            CURATED_TIMEZONES.forEach { tz ->
+                FilterChip(
+                    selected = o.timeZone == tz,
+                    enabled = needs9 == null,
+                    onClick = { set(o.copy(timeZone = tz)) },
+                    label = { Text(tz.substringAfterLast('/'), style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr)) },
+                    shape = CircleShape,
+                )
+            }
+            FilterChip(
+                selected = false,
+                enabled = needs9 == null,
+                onClick = { showTzPicker = true },
+                label = { Text(stringResource(R.string.opt_tz_more), style = MaterialTheme.typography.labelMedium) },
+                shape = CircleShape,
+            )
+        }
+        if (showTzPicker) {
+            TimeZonePickerDialog(
+                selected = o.timeZone,
+                onSelect = { set(o.copy(timeZone = it)) },
+                onDismiss = { showTzPicker = false },
+            )
         }
     }
 }
@@ -529,7 +586,7 @@ fun PermissionExtras(o: CloneOptions, set: (CloneOptions) -> Unit, clonePackage:
     Spacer(Modifier.height(6.dp))
     val labels = mapOf("contacts" to R.string.deny_contacts, "calendar" to R.string.deny_calendar, "calllog" to R.string.deny_calllog,
         "sms" to R.string.deny_sms, "camera" to R.string.deny_camera, "mic" to R.string.deny_mic, "location" to R.string.deny_location,
-        "clipboard" to R.string.deny_clipboard)
+        "clipboard" to R.string.deny_clipboard, "vibrate" to R.string.deny_vibrate)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         CloneOptions.DENY_GROUPS.keys.forEach { k ->
             val on = k in o.denyOps

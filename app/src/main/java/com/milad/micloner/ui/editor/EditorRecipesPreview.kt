@@ -236,6 +236,7 @@ private val OPTION_LABELS = mapOf(
     "forceDark" to R.string.opt_force_dark, "fontScale" to R.string.opt_font_scale,
     "clearCacheOnExit" to R.string.opt_clear_cache_exit, "userAgent" to R.string.opt_user_agent,
     "proxyHost" to R.string.opt_proxy_title, "proxyPort" to R.string.opt_proxy_title, "proxyType" to R.string.opt_proxy_title,
+    "allowScreenSleep" to R.string.opt_allow_screen_sleep, "timeZone" to R.string.opt_timezone,
 )
 
 private fun changedKeys(a: CloneOptions, b: CloneOptions): List<String> {

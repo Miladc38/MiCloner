@@ -2051,4 +2051,12 @@
     <string name="opt_proxy_off">Off</string>
     <string name="opt_make_debuggable">Make debuggable (Developer)</string>
     <string name="opt_make_debuggable_desc">Sets android:debuggable=\"true\" so debugging tools can attach. Leave off for normal use.</string>
+    <string name="deny_vibrate">Vibration</string>
+    <string name="opt_allow_screen_sleep">Allow screen to sleep</string>
+    <string name="opt_allow_screen_sleep_desc">Clears FLAG_KEEP_SCREEN_ON and view keep-screen-on flags so the screen can turn off normally.</string>
+    <string name="opt_timezone">Custom time zone (Java)</string>
+    <string name="opt_timezone_desc">Overrides the default time zone for Java/Kotlin APIs (Calendar, DateFormat, java.time) inside this clone. Native code and server time are unaffected.</string>
+    <string name="opt_tz_keep">System</string>
+    <string name="opt_tz_more">More…</string>
+    <string name="opt_tz_search">Search time zone (e.g. Tehran, UTC)</string>
 </resources>
