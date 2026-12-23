@@ -117,7 +117,7 @@ object OriginalSignature {
         val end = block.size - 24 // stop before trailing [uint64 size][16 magic]
         while (pos + 12 <= end) {
             val pairLen = buf.getLong(pos)
-            if (pairLen < 4 || pos + 8 + pairLen > block.size) break
+            if (pairLen < 4 || pairLen > (end - pos - 8).toLong()) break
             val id = buf.getInt(pos + 8)
             if (id in SCHEME_IDS) {
                 runCatching {
@@ -134,29 +134,37 @@ object OriginalSignature {
     /** value = length-prefixed sequence of signers; each signer -> signed-data -> (digests)(certificates). */
     private fun signersCerts(buf: ByteBuffer, valueStart: Int, valueLen: Int): List<ByteArray> {
         val out = ArrayList<ByteArray>()
+        if (valueLen < 4) return out
         val signersLen = buf.getInt(valueStart)
+        if (signersLen < 0) return out
         var p = valueStart + 4
-        val signersEnd = minOf(valueStart + 4 + signersLen, valueStart + valueLen)
+        val signersEnd = minOf(p + signersLen.toLong(), valueStart.toLong() + valueLen).toInt()
         while (p + 4 <= signersEnd) {
             val signerLen = buf.getInt(p); p += 4
-            if (signerLen <= 0 || p + signerLen > signersEnd) break
+            if (signerLen <= 0 || signerLen > signersEnd - p) break
             val signerEnd = p + signerLen
             runCatching {
                 val signedDataLen = buf.getInt(p)
                 val sdStart = p + 4
-                if (signedDataLen in 1..(signerEnd - sdStart)) {
+                if (signedDataLen in 4..(signerEnd - sdStart)) {
                     // signed-data: [uint32 digestsLen][digests][uint32 certsLen][certs]...
                     val digestsLen = buf.getInt(sdStart)
-                    var cp = sdStart + 4 + digestsLen
-                    val certsLen = buf.getInt(cp); cp += 4
-                    val certsEnd = cp + certsLen
-                    while (cp + 4 <= certsEnd) {
-                        val certLen = buf.getInt(cp); cp += 4
-                        if (certLen <= 0 || cp + certLen > certsEnd) break
-                        val der = ByteArray(certLen)
-                        for (i in 0 until certLen) der[i] = buf.get(cp + i)
-                        out.add(der)
-                        cp += certLen
+                    if (digestsLen in 0..(signedDataLen - 8)) {
+                        var cp = sdStart + 4 + digestsLen
+                        if (cp + 4 <= signerEnd) {
+                            val certsLen = buf.getInt(cp); cp += 4
+                            if (certsLen in 0..(signerEnd - cp)) {
+                                val certsEnd = cp + certsLen
+                                while (cp + 4 <= certsEnd) {
+                                    val certLen = buf.getInt(cp); cp += 4
+                                    if (certLen <= 0 || certLen > certsEnd - cp) break
+                                    val der = ByteArray(certLen)
+                                    for (i in 0 until certLen) der[i] = buf.get(cp + i)
+                                    out.add(der)
+                                    cp += certLen
+                                }
+                            }
+                        }
                     }
                 }
             }

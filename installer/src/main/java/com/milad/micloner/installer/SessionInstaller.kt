@@ -102,7 +102,7 @@ class SessionInstaller(private val context: Context) {
         } catch (t: Throwable) {
             trySend(InstallState.Failure(-1, t.message ?: "createSession failed")); close(); return@callbackFlow
         }
-        val listener = launch {
+        val listener = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             val (_, intent) = InstallEvents.events.filter { it.first == sessionId }.first {
                 val s = it.second.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
                 if (s == PackageInstaller.STATUS_PENDING_USER_ACTION) {

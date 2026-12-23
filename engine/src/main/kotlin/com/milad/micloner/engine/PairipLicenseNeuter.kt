@@ -82,8 +82,9 @@ object PairipLicenseNeuter {
         if (AccessFlags.ABSTRACT.isSet(m.accessFlags) || AccessFlags.NATIVE.isSet(m.accessFlags)) return null
         if (m.name == "<init>" || m.name == "<clinit>") return null
         if (m.implementation == null) return null
-        // Parameters occupy the highest registers, so register 0 is a free local for the return value.
-        val impl = MutableMethodImplementation(paramRegs(m) + 1)
+        // Parameters occupy the highest registers; wide returns (J/D) need v0+v1 free so CONST_WIDE_16 never overflows.
+        val extraRegs = if (m.returnType == "J" || m.returnType == "D") 2 else 1
+        val impl = MutableMethodImplementation(paramRegs(m) + extraRegs)
         when (m.returnType) {
             "V" -> impl.addInstruction(BuilderInstruction10x(Opcode.RETURN_VOID))
             "J", "D" -> {

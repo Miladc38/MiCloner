@@ -135,6 +135,7 @@ object PairipRemoval {
         var removed = 0
         manifest.applicationElement?.let { app ->
             for (el in app.recursiveElements().asSequence().toList()) {
+                if (el.parentElement == null) continue
                 val nm = el.searchAttributeByResourceId(ManifestPatcher.ID_NAME)?.valueAsString ?: continue
                 val hit = when (el.name) {
                     in COMPONENTS -> nm.startsWith("com.pairip")

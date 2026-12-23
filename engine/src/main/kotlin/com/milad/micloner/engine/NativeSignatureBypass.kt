@@ -81,10 +81,9 @@ object NativeSignatureBypass {
                 val repl = cloneForms[form.label] ?: continue
                 if (repl.bytes.size != form.bytes.size) continue // not an in-place swap (only the raw-DER form can differ)
                 if (form.bytes.size < MIN_NEEDLE) continue        // too short to be a confident, unique match
-                val buf = work ?: so
                 var from = 0
                 while (true) {
-                    val at = indexOf(buf, form.bytes, from)
+                    val at = indexOf(so, form.bytes, from)
                     if (at < 0) break
                     val range = at until (at + form.bytes.size)
                     if (claimed.any { it.first <= range.last && range.first <= it.last }) { from = at + 1; continue }

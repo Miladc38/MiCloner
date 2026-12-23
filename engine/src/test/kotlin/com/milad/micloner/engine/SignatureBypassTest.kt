@@ -54,4 +54,36 @@ class SignatureBypassTest {
         assertArrayEquals(OriginalSignature.certificates(sample).first(), bakedDer)
         assertTrue(ApkVerifier.Builder(apk).build().verify().isVerified)
     }
+
+    @Test
+    fun malformedSigningBlockReturnsEmpty() {
+        val d = File("build/v180-sig-bad").apply { deleteRecursively(); mkdirs() }
+        val bad = File(d, "bad.apk")
+        java.util.zip.ZipOutputStream(bad.outputStream()).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry("classes.dex"))
+            z.write(ByteArray(8))
+            z.closeEntry()
+        }
+        val raw = bad.readBytes()
+        // Craft a minimal APK Sig Block 42 with a bogus oversized pair length.
+        val cdOffset = raw.indexOfEocdCdOffset()
+        val buf = java.nio.ByteBuffer.allocate(raw.size + 40).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        buf.put(raw, 0, cdOffset)
+        buf.putLong(32L)
+        buf.putLong(0x7109871aL)
+        buf.putLong(32L)
+        buf.put("APK Sig Block 42".toByteArray(Charsets.US_ASCII))
+        buf.put(raw, cdOffset, raw.size - cdOffset)
+        val out = buf.array()
+        // Update EOCD CD offset (+40).
+        val eocd = out.size - 22
+        java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(eocd + 16, cdOffset + 40)
+        val badFile = File(d, "bad-sigblock.apk").apply { writeBytes(out) }
+        assertTrue(OriginalSignature.certificates(badFile).isEmpty())
+    }
+
+    private fun ByteArray.indexOfEocdCdOffset(): Int {
+        val b = java.nio.ByteBuffer.wrap(this).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        return b.getInt(size - 22 + 16)
+    }
 }

@@ -178,7 +178,7 @@ class ShizukuInstaller(private val context: Context) {
             val c = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
             trySend(InstallState.Failure(-1, "shizuku|${c.javaClass.simpleName}: ${c.message}")); close(); return@callbackFlow
         }
-        val listener = launch {
+        val listener = launch(start = CoroutineStart.UNDISPATCHED) {
             val (_, intent) = InstallEvents.events.filter { it.first == sessionId }.first {
                 val s = it.second.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
                 if (s == PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -311,13 +311,20 @@ object ShizukuShell {
     // ---- v1.3.2 S11 test launch: fixed commands only (no free-form shell) -----------------------------------------
     private val COMPONENT = Regex("[A-Za-z][A-Za-z0-9_.]*/[A-Za-z0-9_.$]+")
 
-    private fun exec(args: List<String>): Result {
-        if (!ShizukuBridge.isReady && Privileged.rootReady) return RootShell.exec(args)
+    private fun runShizukuProcess(args: List<String>): Result {
         val m = rikka.shizuku.Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
         m.isAccessible = true
         val p = m.invoke(null, args.toTypedArray(), null, null) as java.lang.Process
-        val out = p.inputStream.bufferedReader().readText() + p.errorStream.bufferedReader().readText()
-        return Result(p.waitFor(), out.trim())
+        var err = ""
+        val errReader = Thread { err = runCatching { p.errorStream.bufferedReader().readText() }.getOrDefault("") }.apply { isDaemon = true; start() }
+        val out = p.inputStream.bufferedReader().readText()
+        errReader.join()
+        return Result(p.waitFor(), (out + err).trim())
+    }
+
+    private fun exec(args: List<String>): Result {
+        if (!ShizukuBridge.isReady && Privileged.rootReady) return RootShell.exec(args)
+        return runShizukuProcess(args)
     }
 
     fun forceStop(pkg: String): Result { require(PKG.matches(pkg)); return exec(listOf("am", "force-stop", pkg)) }
@@ -364,10 +371,6 @@ object ShizukuShell {
         // "pm clear --user N" is only allowed together with --cache-only
         if (args.size > 1 && args[0] == "pm" && args[1] == "clear") require("--cache-only" in args) { "only cache can be cleared" }
         if (!ShizukuBridge.isReady && Privileged.rootReady) return RootShell.exec(args)
-        val m = rikka.shizuku.Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
-        m.isAccessible = true
-        val p = m.invoke(null, args.toTypedArray(), null, null) as java.lang.Process
-        val out = p.inputStream.bufferedReader().readText() + p.errorStream.bufferedReader().readText()
-        return Result(p.waitFor(), out.trim())
+        return runShizukuProcess(args)
     }
 }
