@@ -316,16 +316,16 @@ fun DataEditorScreen(
                         }
                     }
                     if (editorReady) {
-                        CircleIconButton(R.drawable.ms_search, stringResource(R.string.search_hint)) {
+                        CircleIconButton(R.drawable.ms_search, stringResource(R.string.search_hint), onClick = {
                             searchOpen = !searchOpen
                             if (!searchOpen) search = ""
-                        }
+                        })
                         Spacer(Modifier.width(4.dp))
-                        CircleIconButton(R.drawable.ms_refresh, stringResource(R.string.action_refresh)) { refreshTick++ }
+                        CircleIconButton(R.drawable.ms_refresh, stringResource(R.string.action_refresh), onClick = { refreshTick++ })
                         Spacer(Modifier.width(4.dp))
                     }
                     Box {
-                        CircleIconButton(R.drawable.ms_more_vert, stringResource(R.string.action_more)) { menuOpen = true }
+                        CircleIconButton(R.drawable.ms_more_vert, stringResource(R.string.action_more), onClick = { menuOpen = true })
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.de_menu_launch_clone)) },
