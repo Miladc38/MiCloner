@@ -98,7 +98,12 @@ private enum class PwFor { EXPORT, IMPORT }
 
 /** "App data" screen of one clone: sizes, export, import (with check + summary), undo last import. */
 @Composable
-fun CloneDataScreen(clonePackage: String, onBack: () -> Unit, onRebuild: (CloneRecord) -> Unit) {
+fun CloneDataScreen(
+    clonePackage: String,
+    onBack: () -> Unit,
+    onRebuild: (CloneRecord) -> Unit,
+    onOpenEditor: () -> Unit = {},
+) {
     val graph = LocalGraph.current
     val context = LocalContext.current
     val c = MaterialTheme.colorScheme
@@ -184,6 +189,23 @@ fun CloneDataScreen(clonePackage: String, onBack: () -> Unit, onRebuild: (CloneR
                 HelperState.READY -> {
                     SizesCard(info)
                     info?.getOrNull()?.let { i -> if (i.keystoreRisk != "none") KeystoreCard(i) }
+                    SectionCard(stringResource(R.string.de_entry_title), icon = R.drawable.ms_tune) {
+                        Text(stringResource(R.string.de_entry_body), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = onOpenEditor,
+                            enabled = job?.running != true && record != null,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = com.milad.micloner.ui.theme.Brand.Firouzeh,
+                                contentColor = Color.White,
+                            ),
+                        ) {
+                            Icon(painterResource(R.drawable.ms_edit), null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.de_entry_button))
+                        }
+                    }
                     SectionCard(stringResource(R.string.data_export_title), icon = R.drawable.ms_upload) {
                         Text(stringResource(R.string.data_export_body), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
                         Spacer(Modifier.height(4.dp))

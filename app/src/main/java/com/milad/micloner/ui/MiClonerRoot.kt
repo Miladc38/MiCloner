@@ -115,6 +115,7 @@ sealed interface Route {
     data object Progress : Route
     data object UpdateClones : Route
     data class CloneData(val clonePackage: String) : Route
+    data class DataEditor(val clonePackage: String) : Route
     data object DataJob : Route
     /** v1.4.1 #24: create a clone from a .mcdata file. */
     data object CreateFromData : Route
@@ -352,6 +353,7 @@ fun MiClonerRoot(
             openUpdates = { stack.add(Route.UpdateClones) },
             openProgress = { if (stack.lastOrNull() != Route.Progress) stack.add(Route.Progress) },
             openData = { r -> stack.add(Route.CloneData(r.clonePackage)) },
+            openDataEditor = { r -> stack.add(Route.DataEditor(r.clonePackage)) },
             createFromData = { if (!needInstallPermission()) stack.add(Route.CreateFromData) },
             exportData = { rs -> batchExport = rs },
             applyMany = { rs -> applyManyFor = rs },
@@ -534,6 +536,18 @@ fun MiClonerRoot(
                             else Toast.makeText(context, R.string.clone_original_missing, Toast.LENGTH_SHORT).show()
                         }
                     },
+                    onOpenEditor = { stack.add(Route.DataEditor(route.clonePackage)) },
+                )
+                is Route.DataEditor -> com.milad.micloner.ui.data.DataEditorScreen(
+                    clonePackage = route.clonePackage,
+                    onBack = { stack.remove(route) },
+                    onRebuild = { r ->
+                        if (!needInstallPermission()) whenIdle {
+                            if (graph.coordinator.reclone(r)) stack.add(Route.Progress)
+                            else Toast.makeText(context, R.string.clone_original_missing, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onOpenBackup = { stack.remove(route) },
                 )
                 Route.DataJob -> com.milad.micloner.ui.data.DataJobScreen(onClose = { stack.remove(Route.DataJob) })
                 Route.CreateFromData -> com.milad.micloner.ui.data.CreateFromDataScreen(

@@ -45,7 +45,7 @@ import java.util.Map;
  * The helper never writes outside the clone's own storage; encryption happens in Mi Cloner.
  */
 public final class DataProvider extends ContentProvider {
-    public static final int STUB_VERSION = 5;
+    public static final int STUB_VERSION = 7;
 
     private static final Object LOCK = new Object();
     private static String token;
@@ -185,6 +185,127 @@ public final class DataProvider extends ContentProvider {
                         b.putString("trace", trace(ce));
                     }
                 }
+            } else if ("prefsList".equals(method)) {
+                b.putString("json", Json.write(prefsList(roots())));
+            } else if ("prefsRead".equals(method)) {
+                String root = req(extras, "root");
+                String name = req(extras, "name");
+                File f = resolvePrefsFile(roots(), root, name, false);
+                Map<String, Object> out = Json.map();
+                out.put("root", root);
+                out.put("name", name);
+                if (!Fs.isFile(f)) {
+                    out.put("encrypted", false);
+                    out.put("size", 0L);
+                    out.put("entries", new ArrayList<Object>());
+                } else {
+                    if (f.length() > 1024 * 1024) {
+                        throw new IllegalStateException("Preferences file too large (>1 MB) for live preview");
+                    }
+                    String xml = Fs.readSmall(f);
+                    boolean enc = PrefsXml.looksEncrypted(xml);
+                    out.put("encrypted", enc);
+                    out.put("size", f.length());
+                    out.put("entries", enc ? new ArrayList<Object>() : PrefsXml.toJsonList(PrefsXml.parse(xml)));
+                }
+                b.putString("json", Json.write(out));
+            } else if ("prefsWrite".equals(method)) {
+                String root = req(extras, "root");
+                String name = req(extras, "name");
+                String key = req(extras, "key");
+                String type = req(extras, "type");
+                String value = extras == null ? "" : extras.getString("value", "");
+                String originalKey = extras == null ? null : extras.getString("originalKey");
+                List<String> setValues = null;
+                if (PrefsXml.TYPE_STRING_SET.equals(type)) {
+                    setValues = new ArrayList<String>();
+                    String sv = extras == null ? "[]" : extras.getString("setValuesJson", "[]");
+                    for (Object item : Json.arr(Json.parse(sv))) setValues.add(item == null ? "" : String.valueOf(item));
+                }
+                File f = resolvePrefsFile(roots(), root, name, true);
+                int killed = killSiblings();
+                List<PrefsXml.Entry> entries;
+                if (Fs.isFile(f)) {
+                    String existing = Fs.readSmall(f);
+                    if (PrefsXml.looksEncrypted(existing)) throw new IllegalStateException("EncryptedSharedPreferences is read-only");
+                    entries = PrefsXml.parse(existing);
+                } else {
+                    entries = new ArrayList<PrefsXml.Entry>();
+                }
+                List<PrefsXml.Entry> updated = PrefsXml.put(entries, originalKey, new PrefsXml.Entry(key, type, value, setValues));
+                Fs.writeAtomic(f, PrefsXml.serialize(updated));
+                b.putBoolean("ok", true);
+                b.putInt("killed", killed);
+                b.putInt("count", updated.size());
+            } else if ("prefsDelete".equals(method)) {
+                String root = req(extras, "root");
+                String name = req(extras, "name");
+                String key = req(extras, "key");
+                File f = resolvePrefsFile(roots(), root, name, false);
+                if (!Fs.isFile(f)) throw new FileNotFoundException("Preferences file not found: " + name);
+                int killed = killSiblings();
+                String existing = Fs.readSmall(f);
+                if (PrefsXml.looksEncrypted(existing)) throw new IllegalStateException("EncryptedSharedPreferences is read-only");
+                List<PrefsXml.Entry> entries = PrefsXml.parse(existing);
+                boolean removed = PrefsXml.remove(entries, key);
+                if (removed) Fs.writeAtomic(f, PrefsXml.serialize(entries));
+                b.putBoolean("ok", true);
+                b.putBoolean("removed", removed);
+                b.putInt("killed", killed);
+                b.putInt("count", entries.size());
+            } else if ("dbList".equals(method)) {
+                b.putString("json", Json.write(DbHelper.listDbs(roots())));
+            } else if ("dbTables".equals(method)) {
+                File f = resolveDbFile(roots(), req(extras, "root"), req(extras, "name"));
+                b.putString("json", Json.write(DbHelper.listTables(f)));
+            } else if ("dbQuery".equals(method)) {
+                File f = resolveDbFile(roots(), req(extras, "root"), req(extras, "name"));
+                String table = req(extras, "table");
+                String search = extras == null ? null : extras.getString("search");
+                int limit = extras == null ? 50 : extras.getInt("limit", 50);
+                int offset = extras == null ? 0 : extras.getInt("offset", 0);
+                b.putString("json", Json.write(DbHelper.queryRows(f, table, search, limit, offset)));
+            } else if ("dbGetRow".equals(method)) {
+                File f = resolveDbFile(roots(), req(extras, "root"), req(extras, "name"));
+                String table = req(extras, "table");
+                long rowid = reqLong(extras, "rowid");
+                b.putString("json", Json.write(DbHelper.getRow(f, table, rowid)));
+            } else if ("dbUpdate".equals(method)) {
+                File f = resolveDbFile(roots(), req(extras, "root"), req(extras, "name"));
+                String table = req(extras, "table");
+                long rowid = reqLong(extras, "rowid");
+                String valuesJson = req(extras, "valuesJson");
+                int killed = killSiblings();
+                int updated = DbHelper.updateRow(f, table, rowid, valuesJson);
+                b.putBoolean("ok", true);
+                b.putInt("affected", updated);
+                b.putInt("killed", killed);
+            } else if ("dbInsert".equals(method)) {
+                File f = resolveDbFile(roots(), req(extras, "root"), req(extras, "name"));
+                String table = req(extras, "table");
+                String valuesJson = extras == null ? "[]" : extras.getString("valuesJson", "[]");
+                int killed = killSiblings();
+                long rowid = DbHelper.insertRow(f, table, valuesJson);
+                b.putBoolean("ok", true);
+                b.putLong("rowid", rowid);
+                b.putInt("killed", killed);
+            } else if ("dbDelete".equals(method)) {
+                File f = resolveDbFile(roots(), req(extras, "root"), req(extras, "name"));
+                String table = req(extras, "table");
+                long rowid = reqLong(extras, "rowid");
+                int killed = killSiblings();
+                int deleted = DbHelper.deleteRow(f, table, rowid);
+                b.putBoolean("ok", true);
+                b.putInt("affected", deleted);
+                b.putInt("killed", killed);
+            } else if ("dbExec".equals(method)) {
+                File f = resolveDbFile(roots(), req(extras, "root"), req(extras, "name"));
+                String sql = req(extras, "sql");
+                int killed = DbHelper.isReadOnlySql(sql) ? 0 : killSiblings();
+                Map<String, Object> res = DbHelper.execSql(f, sql);
+                res.put("killed", killed);
+                b.putString("json", Json.write(res));
+                b.putBoolean("ok", true);
             } else if ("abort".equals(method)) {
                 if (importer != null) importer.abort();
                 endSession(false);
@@ -316,6 +437,73 @@ public final class DataProvider extends ContentProvider {
         return s;
     }
 
+    private static String req(Bundle extras, String key) {
+        String v = extras == null ? null : extras.getString(key);
+        if (v == null || v.isEmpty()) throw new IllegalArgumentException("Missing argument: " + key);
+        return v;
+    }
+
+    private static long reqLong(Bundle extras, String key) {
+        if (extras == null || !extras.containsKey(key)) throw new IllegalArgumentException("Missing argument: " + key);
+        return extras.getLong(key);
+    }
+
+    private static File resolvePrefsFile(Map<String, File> roots, String root, String name, boolean mkdirs) throws IOException {
+        if (!PrefsXml.isSafeRoot(root)) throw new SecurityException("Invalid root: " + root);
+        if (!PrefsXml.isSafePrefsFileName(name)) throw new SecurityException("Invalid prefs filename: " + name);
+        File base = roots.get(root);
+        if (base == null) throw new FileNotFoundException("Storage root unavailable: " + root);
+        File dir = new File(base, "shared_prefs");
+        if (mkdirs && !dir.exists() && !dir.mkdirs()) throw new IOException("mkdir " + dir);
+        File target = new File(dir, name);
+        if (Fs.isLink(target)) throw new SecurityException("Symlink rejected: " + name);
+        return target;
+    }
+
+    private static File resolveDbFile(Map<String, File> roots, String root, String name) throws FileNotFoundException {
+        if (!PrefsXml.isSafeRoot(root)) throw new SecurityException("Invalid root: " + root);
+        if (!PrefsXml.isSafeDbFileName(name)) throw new SecurityException("Invalid database filename: " + name);
+        File base = roots.get(root);
+        if (base == null) throw new FileNotFoundException("Storage root unavailable: " + root);
+        File target = new File(new File(base, "databases"), name);
+        if (!Fs.isFile(target)) throw new FileNotFoundException("Database not found: " + name);
+        return target;
+    }
+
+    private static List<Object> prefsList(Map<String, File> roots) {
+        List<Object> out = new ArrayList<Object>();
+        for (String r : new String[]{"ce", "de"}) {
+            File root = roots.get(r);
+            if (root == null) continue;
+            File dir = new File(root, "shared_prefs");
+            if (!Fs.isDir(dir)) continue;
+            for (String name : Fs.sortedNames(dir)) {
+                if (!PrefsXml.isSafePrefsFileName(name)) continue;
+                File p = new File(dir, name);
+                if (!Fs.isFile(p)) continue;
+                boolean enc = false;
+                boolean tooLarge = p.length() > 1024 * 1024;
+                int count = -1;
+                if (!tooLarge) {
+                    try {
+                        String xml = Fs.readSmall(p);
+                        enc = PrefsXml.looksEncrypted(xml);
+                        if (!enc) count = PrefsXml.parse(xml).size();
+                    } catch (Throwable ignored) { }
+                }
+                Map<String, Object> m = Json.map();
+                m.put("root", r);
+                m.put("name", name);
+                m.put("size", p.length());
+                m.put("encrypted", enc);
+                m.put("tooLarge", tooLarge);
+                m.put("entryCount", count);
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
     private static List<Object> encryptedPrefs(Map<String, File> roots) {
         List<Object> out = new ArrayList<Object>();
         for (String r : new String[]{"ce", "de"}) {
@@ -327,9 +515,7 @@ public final class DataProvider extends ContentProvider {
                 if (!p.isFile() || p.length() > 512 * 1024) continue;
                 try {
                     String s = Fs.readSmall(p);
-                    if (s.contains("__androidx_security_crypto_encrypted_prefs_key_keyset__")
-                            || s.contains("__androidx_security_crypto_encrypted_file_keyset__")
-                            || s.contains("android-keystore://")) out.add(r + "/shared_prefs/" + p.getName());
+                    if (PrefsXml.looksEncrypted(s)) out.add(r + "/shared_prefs/" + p.getName());
                 } catch (Throwable ignored) { }
             }
         }

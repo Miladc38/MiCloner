@@ -15,6 +15,8 @@ class CloneUi(
     val openProgress: () -> Unit,
     /** App data screen of one clone (export / import / undo). */
     val openData: (CloneRecord) -> Unit = {},
+    /** v2.6.0: Live No-Root SharedPreferences + SQLite Data Editor. */
+    val openDataEditor: (CloneRecord) -> Unit = {},
     /** Batch export of several clones into a folder. */
     val exportData: (List<CloneRecord>) -> Unit = {},
     /** v1.3.2: key missing → uninstall + rebuild with a new key (guided; data export/import around it). */

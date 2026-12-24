@@ -18,8 +18,9 @@ import java.security.MessageDigest
 
 /** Mi Cloner's own identity, baked into every clone's helper. */
 object HostIdentity {
-    /** 2 = 1.2.1 helper (no self-kill race, stack traces, short fence); 3 = 1.3.2 crash reports; 4 = 1.5.0 clear cache + runtime options (#14–#39); 5 = 1.7.1 health stamps + lock changes after install; 6 = 1.8.0 signature-check bypass (SigKill). */
-    const val STUB_VERSION = 6
+    /** 2 = 1.2.1 helper (no self-kill race, stack traces, short fence); 3 = 1.3.2 crash reports; 4 = 1.5.0 clear cache + runtime options (#14–#39); 5 = 1.7.1 health stamps + lock changes after install; 6 = 1.8.0 signature-check bypass (SigKill); 7 = 2.6.0 live SharedPreferences + SQLite data editor. */
+    const val STUB_VERSION = 7
+    const val LIVE_EDITOR_STUB_VERSION = 7
     @Volatile private var cert: String? = null
     @Volatile private var dex: ByteArray? = null
 
@@ -156,6 +157,10 @@ class HelperClient(private val context: Context, val clonePackage: String) : Clo
     fun commit(token: String): Bundle = call("commit", token)
     fun abort(token: String) = runCatching { call("abort", token) }
     fun end(token: String) = runCatching { call("end", token) }
+
+    /** Reuses this client's retry, DeadObject recovery, and error wrapping for live Data Editor calls (stub ≥ 7). */
+    internal fun callBundle(method: String, extras: Bundle? = null, retry: Boolean = false): Bundle =
+        call(method, null, extras, retry)
 
     fun openExport(token: String, opts: Exporter.Options): ParcelFileDescriptor =
         client.openFile(Uri.parse("content://$authority/export/$token?${opts.toQuery()}"), "r") ?: throw HelperException("no export stream")
