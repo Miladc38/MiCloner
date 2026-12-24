@@ -125,7 +125,7 @@ private fun CategoryRow(cat: SettingsCategory, badge: Boolean, shape: androidx.c
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(cat.title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(stringResource(cat.subtitle), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 2)
+            Text(stringResource(cat.subtitle), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (badge) Box(Modifier.size(10.dp).clip(CircleShape).background(c.error))
         Spacer(Modifier.width(6.dp))

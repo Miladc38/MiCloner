@@ -328,8 +328,8 @@ private fun LinearWavyProgressIndicatorCompat() {
 private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     Column(modifier.clip(RoundedCornerShape(18.dp)).background(c.surfaceContainerHigh).padding(12.dp)) {
-        Text(value, style = MaterialTheme.typography.titleMedium, color = c.primary, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, maxLines = 1)
+        Text(value, style = MaterialTheme.typography.titleMedium, color = c.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

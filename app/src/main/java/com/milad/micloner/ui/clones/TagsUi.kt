@@ -56,7 +56,7 @@ fun TagFilterRow(all: List<String>, selected: List<String>, onToggle: (String) -
 @Composable
 fun TagLine(tags: List<String>) {
     if (tags.isEmpty()) return
-    Text(tags.joinToString("  ") { "#$it" }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary, maxLines = 1)
+    Text(tags.joinToString("  ") { "#$it" }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

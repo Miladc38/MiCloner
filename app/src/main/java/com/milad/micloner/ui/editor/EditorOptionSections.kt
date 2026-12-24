@@ -103,7 +103,7 @@ fun CollapsibleSection(
                             Box(Modifier.size(8.dp).clip(CircleShape).background(c.tertiary))
                         }
                     }
-                    if (summary != null && !open) Text(summary, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
+                    if (summary != null && !open) Text(summary, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 Icon(painterResource(R.drawable.ms_arrow_down), null, tint = c.onSurfaceVariant, modifier = Modifier.graphicsLayer { rotationZ = rot })
             }
@@ -693,10 +693,10 @@ private fun PairCard(p: PairPart, selected: Boolean, modifier: Modifier, onClick
                 Icon(painterResource(R.drawable.ms_arrow_down), null, tint = c.onSurfaceVariant, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = rot })
             }
             Spacer(Modifier.height(10.dp))
-            Text(p.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2)
+            Text(p.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (p.summary != null) {
                 Spacer(Modifier.height(2.dp))
-                Text(p.summary, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 2)
+                Text(p.summary, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }

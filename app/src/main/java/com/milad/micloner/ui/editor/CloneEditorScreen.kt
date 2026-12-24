@@ -617,7 +617,7 @@ private fun EditorBody(
                     // v1.7.5 #7: one line — the original package (left-to-right) on one side, a small "Clone #N" chip on the other
                     supportingText = {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            if (pkgError) Text(stringResource(R.string.package_error), modifier = Modifier.weight(1f), maxLines = 2)
+                            if (pkgError) Text(stringResource(R.string.package_error), modifier = Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.pkg_original_label), maxLines = 1)
                                 Spacer(Modifier.width(4.dp))
