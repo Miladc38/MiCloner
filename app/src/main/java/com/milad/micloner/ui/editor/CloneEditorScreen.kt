@@ -490,7 +490,7 @@ private fun EditorBody(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(R.string.batch_count), style = MaterialTheme.typography.titleSmall)
-                            Text(stringResource(if (addNumber) R.string.batch_count_desc_numbered else R.string.batch_count_desc), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 2)
+                            Text(stringResource(if (addNumber) R.string.batch_count_desc_numbered else R.string.batch_count_desc), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                         }
                         Spacer(Modifier.width(12.dp))
                         CountField(count) { count = it.coerceAtLeast(1) }
