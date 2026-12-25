@@ -153,6 +153,9 @@ class HelperClient(private val context: Context, val clonePackage: String) : Clo
     /** v1.7.1 lock change after install (stub ≥ 5): lock.* keys; an empty lock.type turns the lock off. */
     fun lockSet(props: Map<String, String>): Bundle = call("lockSet", null, Bundle().apply { props.forEach { (k, v) -> putString(k, v) } })
     fun lockClear(): Bundle = call("lockClear")
+    /** v2.8.0 #26: live CloneRt overlay without rebuilding APK. */
+    fun rtSet(props: Map<String, String>): Bundle = call("rtSet", null, Bundle().apply { props.forEach { (k, v) -> putString(k, v) } })
+    fun rtClear(): Bundle = call("rtClear")
     fun progress(): Pair<Int, Long> = call("progress", retry = true).let { it.getInt("files") to it.getLong("bytes") }
     fun commit(token: String): Bundle = call("commit", token)
     fun abort(token: String) = runCatching { call("abort", token) }

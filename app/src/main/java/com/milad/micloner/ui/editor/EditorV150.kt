@@ -101,12 +101,58 @@ fun IncognitoRow(o: CloneOptions, set: (CloneOptions) -> Unit) {
 @Composable
 fun BehaviourSection(o: CloneOptions, set: (CloneOptions) -> Unit) {
     val blocked = stubBlocked(o)
-    CollapsibleSection("behaviour", stringResource(R.string.sec_behaviour), R.drawable.ms_power_settings_new, o.exitOnScreenOff || o.clearNotifsOnExit || o.makeDebuggable || o.disableVibration) {
+    val dexBlocked = stringResource(R.string.chip_manifest_only).takeIf { o.manifestOnly }
+    val changed = o.exitOnScreenOff || o.clearNotifsOnExit || o.makeDebuggable || o.disableVibration ||
+        o.disableLogcat || o.muteOnStart || o.startVolume >= 0 || o.disableAudioFocus ||
+        o.welcomeMessage.isNotBlank() || o.exitTimerMinutes > 0
+    CollapsibleSection("behaviour", stringResource(R.string.sec_behaviour), R.drawable.ms_power_settings_new, changed) {
         OptRow(R.string.opt_exit_screen_off, R.string.opt_exit_screen_off_desc, o.exitOnScreenOff, { set(o.copy(exitOnScreenOff = it)) }, blocked = blocked)
         OptRow(R.string.opt_clear_notifs, R.string.opt_clear_notifs_desc, o.clearNotifsOnExit, { set(o.copy(clearNotifsOnExit = it)) }, blocked = blocked)
         OptRow(R.string.opt_disable_vibration, R.string.opt_disable_vibration_desc, o.disableVibration, { set(o.copy(disableVibration = it)) },
-            blocked = stringResource(R.string.chip_manifest_only).takeIf { o.manifestOnly },
+            blocked = dexBlocked,
             warn = stringResource(R.string.opt_disable_vibration_warn).takeIf { o.disableVibration && !o.manifestOnly })
+        OptRow(R.string.opt_disable_logcat, R.string.opt_disable_logcat_desc, o.disableLogcat, { set(o.copy(disableLogcat = it)) }, blocked = dexBlocked)
+        OptRow(R.string.opt_mute_on_start, R.string.opt_mute_on_start_desc, o.muteOnStart,
+            { set(o.copy(muteOnStart = it, startVolume = if (it) -1 else o.startVolume)) }, blocked = blocked)
+        androidx.compose.material3.OutlinedTextField(
+            value = if (o.startVolume >= 0) o.startVolume.toString() else "",
+            onValueChange = { s ->
+                val v = s.filter(Char::isDigit).take(3).toIntOrNull()
+                set(o.copy(startVolume = v?.coerceIn(0, 100) ?: -1, muteOnStart = false))
+            },
+            enabled = blocked == null && !o.muteOnStart,
+            label = { Text(stringResource(R.string.opt_start_volume)) },
+            singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        )
+        OptRow(R.string.opt_disable_audio_focus, R.string.opt_disable_audio_focus_desc, o.disableAudioFocus,
+            { set(o.copy(disableAudioFocus = it)) },
+            blocked = dexBlocked,
+            warn = stringResource(R.string.opt_disable_audio_focus_warn).takeIf { o.disableAudioFocus && !o.manifestOnly })
+        androidx.compose.material3.OutlinedTextField(
+            value = o.welcomeMessage,
+            onValueChange = { set(o.copy(welcomeMessage = it.take(200))) },
+            enabled = blocked == null,
+            label = { Text(stringResource(R.string.opt_welcome_message)) },
+            supportingText = { Text(stringResource(R.string.opt_welcome_message_desc)) },
+            placeholder = { Text(stringResource(R.string.opt_welcome_placeholder)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = if (o.exitTimerMinutes > 0) o.exitTimerMinutes.toString() else "",
+            onValueChange = { s ->
+                val m = s.filter(Char::isDigit).take(4).toIntOrNull() ?: 0
+                set(o.copy(exitTimerMinutes = m.coerceIn(0, 1440)))
+            },
+            enabled = blocked == null,
+            label = { Text(stringResource(R.string.opt_exit_timer)) },
+            supportingText = { Text(stringResource(R.string.opt_exit_timer_desc)) },
+            singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        )
         OptRow(R.string.opt_make_debuggable, R.string.opt_make_debuggable_desc, o.makeDebuggable, { set(o.copy(makeDebuggable = it)) })
     }
 }

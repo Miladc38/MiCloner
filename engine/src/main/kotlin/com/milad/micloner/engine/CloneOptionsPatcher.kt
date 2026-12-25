@@ -30,6 +30,13 @@ object CloneOptionsPatcher {
         "com.facebook.sdk.AdvertiserIDCollectionEnabled" to false,
     )
 
+    /** Typed boolean meta-data for Sentry SDK (#10). */
+    val SENTRY_META = linkedMapOf(
+        "io.sentry.auto-init" to false,
+        "io.sentry.anr.enable" to false,
+        "io.sentry.tracing.enabled" to false,
+    )
+
     private val PROTECTED = Regex("(?i)licen[cs]|pairip|integrity|safetynet|vending|billing|lvl|antitamper|tamper|signature")
     /** Components the component editor skips. */
     fun isProtectedComponent(n: String) = PROTECTED.containsMatchIn(n)
@@ -42,7 +49,7 @@ object CloneOptionsPatcher {
     private fun metaNames(el: ResXmlElement) = el.listElements("meta-data").mapNotNull { name(it) }
     private fun count(r: PatchReport, k: String, n: Int = 1) { if (n > 0) r.options.merge(k, n, Int::plus) }
 
-    fun apply(manifest: AndroidManifestBlock, t: ManifestTweaks, isBase: Boolean, report: PatchReport) {
+    fun apply(manifest: AndroidManifestBlock, t: ManifestTweaks, isBase: Boolean, report: PatchReport, networkSecurityResId: Int = 0) {
         val app = manifest.applicationElement ?: return
         val comps = app.recursiveElements().asSequence().filter { it.name in COMPONENTS }.toList()
 
@@ -150,6 +157,16 @@ object CloneOptionsPatcher {
                 count(report, "softInputMode")
             }
         }
+        // v2.8.0 #13: keep activity alive on orientation/screenSize changes
+        if (t.noRelayoutOnRotate) for (c in comps) {
+            if (c.name != "activity") continue
+            if (name(c) == StubInjector.GATE) continue
+            val attr = c.searchAttributeByResourceId(StubInjector.ID_CONFIG_CHANGES)
+            val cur = if (attr != null) attr.data else 0
+            val merged = cur or StubInjector.GATE_CONFIG_CHANGES
+            c.getOrCreateAndroidAttribute("configChanges", StubInjector.ID_CONFIG_CHANGES).setTypeAndData(ValueType.HEX, merged)
+            count(report, "noRelayoutOnRotate")
+        }
         if (!isBase) return
         if (t.forceDark) {
             app.getOrCreateAndroidAttribute("forceDarkAllowed", ID_FORCE_DARK_ALLOWED).setValueAsBoolean(true)
@@ -176,8 +193,15 @@ object CloneOptionsPatcher {
             manifest.setDebuggable(true)
             count(report, "debuggableSet")
         }
+        if (networkSecurityResId != 0) {
+            app.getOrCreateAndroidAttribute("networkSecurityConfig", ID_NETWORK_SECURITY_CONFIG)
+                .setTypeAndData(ValueType.REFERENCE, networkSecurityResId)
+            count(report, "trustUserCa")
+        }
         if (t.blockCleartext) {
-            if (app.searchAttributeByResourceId(ID_NETWORK_SECURITY_CONFIG) != null) report.cleartextSkippedReason = "app has its own network security config"
+            if (networkSecurityResId != 0) {
+                count(report, "cleartextBlocked")
+            } else if (app.searchAttributeByResourceId(ID_NETWORK_SECURITY_CONFIG) != null) report.cleartextSkippedReason = "app has its own network security config"
             else { app.getOrCreateAndroidAttribute("usesCleartextTraffic", ID_USES_CLEARTEXT).setValueAsBoolean(false); count(report, "cleartextBlocked") }
         }
         if (t.keepDataOnUninstall) { app.getOrCreateAndroidAttribute("hasFragileUserData", ID_HAS_FRAGILE_USER_DATA).setValueAsBoolean(true); count(report, "keepDataOnUninstall") }
@@ -189,6 +213,15 @@ object CloneOptionsPatcher {
                 m.getOrCreateAndroidAttribute("name", ID_NAME).setValueAsString(k)
                 m.getOrCreateAndroidAttribute("value", ManifestPatcher.ID_VALUE).setValueAsBoolean(v)
                 count(report, "analyticsMetaSet")
+            }
+        }
+        if (t.disableSentry) {
+            for ((k, v) in SENTRY_META) {
+                app.listElements("meta-data").filter { name(it) == k }.forEach { it.removeSelf() }
+                val m = app.newElement("meta-data")
+                m.getOrCreateAndroidAttribute("name", ID_NAME).setValueAsString(k)
+                m.getOrCreateAndroidAttribute("value", ManifestPatcher.ID_VALUE).setValueAsBoolean(v)
+                count(report, "sentryMetaSet")
             }
         }
         // v1.7.2 (App Cloner "Google Maps API key"): the user's own key, so maps load in the clone

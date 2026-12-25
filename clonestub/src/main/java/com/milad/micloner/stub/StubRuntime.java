@@ -38,6 +38,9 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
     private int started;
     private boolean receiverOn;
     private boolean batteryAsked;
+    private boolean volumeApplied;
+    private boolean welcomeShown;
+    private boolean timerStarted;
     private final ArrayList<WeakReference<Activity>> live = new ArrayList<WeakReference<Activity>>();
 
     StubRuntime(StubConfig cfg) { this.cfg = cfg; }
@@ -45,6 +48,50 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
     private static void log(String m, Throwable t) { try { android.util.Log.w("MiClonerStub", m, t); } catch (Throwable ignored) { } }
 
     private boolean isGate(Activity a) { return a instanceof GateActivity; }
+
+    private void applyStartVolume(Context c) {
+        try {
+            if (cfg.startVolume < 0 && !cfg.muteOnStart) return;
+            android.media.AudioManager am = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+            int target = cfg.muteOnStart ? 0 : Math.round(max * (cfg.startVolume / 100f));
+            target = Math.max(0, Math.min(max, target));
+            am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, target, 0);
+        } catch (Throwable t) { log("startVolume", t); }
+    }
+
+    private void showWelcome(Activity a) {
+        try {
+            if (cfg.welcomeMessage.length() == 0 || a.isFinishing()) return;
+            new android.app.AlertDialog.Builder(a)
+                .setMessage(cfg.welcomeMessage)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+        } catch (Throwable t) {
+            try { android.widget.Toast.makeText(a, cfg.welcomeMessage, android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { }
+        }
+    }
+
+    private void startExitTimer(final Context app) {
+        try {
+            if (cfg.exitTimerMinutes <= 0) return;
+            long totalMs = cfg.exitTimerMinutes * 60_000L;
+            if (totalMs > 10_000L) {
+                main.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        try { android.widget.Toast.makeText(app, "Closing in 10s...", android.widget.Toast.LENGTH_SHORT).show(); }
+                        catch (Throwable ignored) { }
+                    }
+                }, totalMs - 10_000L);
+            }
+            main.postDelayed(new Runnable() {
+                @Override public void run() {
+                    try { exitApp(true); } catch (Throwable ignored) { }
+                }
+            }, totalMs);
+        } catch (Throwable t) { log("exitTimer", t); }
+    }
 
     private void askIgnoreBattery(Activity a) {
         try {
@@ -116,10 +163,15 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
                 if (Boolean.TRUE.equals(mine)) { w.clearFlags(WindowManager.LayoutParams.FLAG_SECURE); w.getDecorView().setTag(0x7e7e0003, null); }
             }
             if (cfg.uiAllowShots) { sweepSecure(); main.postDelayed(new Runnable() { @Override public void run() { sweepSecure(); } }, 400); }
-            if (cfg.uiAllowShots || cfg.uiAllowScreenSleep || cfg.noAutofill) installListeners(a, w);
-            if (cfg.noAutofill) noAutofillTree(w.getDecorView());
+            if (cfg.uiAllowShots || cfg.uiAllowScreenSleep || cfg.noAutofill || cfg.noExtractUi) installListeners(a, w);
+            if (cfg.noAutofill || cfg.noExtractUi) patchTextTree(w.getDecorView(), cfg.noAutofill, cfg.noExtractUi);
             if (!isGate(a) && Gate.needsLock(cfg)) { showGate(a); return; }
-            if (cfg.askBatteryUnrestricted && !batteryAsked && !isGate(a)) { batteryAsked = true; askIgnoreBattery(a); }
+            if (!isGate(a)) {
+                if (!volumeApplied && (cfg.muteOnStart || cfg.startVolume >= 0)) { volumeApplied = true; applyStartVolume(a); }
+                if (!welcomeShown && cfg.welcomeMessage.length() > 0) { welcomeShown = true; showWelcome(a); }
+                if (!timerStarted && cfg.exitTimerMinutes > 0) { timerStarted = true; startExitTimer(a.getApplicationContext()); }
+                if (cfg.askBatteryUnrestricted && !batteryAsked) { batteryAsked = true; askIgnoreBattery(a); }
+            }
         } catch (Throwable t) { log("v15 resumed", t); }
     }
 
@@ -143,6 +195,7 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
                 if (cfg.lockEnabled()) Gate.wentBackground();
                 if (cfg.clearNotifsOnExit) clearNotifications(a.getApplicationContext());
                 if (cfg.clearCacheOnExit) StubUi.clearCache(a.getApplicationInfo(), Application.getProcessName());
+                if (cfg.clearWebCookiesOnExit) clearWebCookies();
             }
         } catch (Throwable t) { log("v15 stopped", t); }
     }
@@ -211,10 +264,10 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
                 }
             });
         }
-        if (cfg.noAutofill) {
+        if (cfg.noAutofill || cfg.noExtractUi) {
             vto.addOnGlobalFocusChangeListener(new ViewTreeObserver.OnGlobalFocusChangeListener() {
                 @Override public void onGlobalFocusChanged(View oldFocus, View newFocus) {
-                    try { if (newFocus instanceof TextView) incognitoField((TextView) newFocus, true); } catch (Throwable ignored) { }
+                    try { if (newFocus instanceof TextView) patchTextField((TextView) newFocus, true, cfg.noAutofill, cfg.noExtractUi); } catch (Throwable ignored) { }
                 }
             });
         }
@@ -266,40 +319,54 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
         } catch (Throwable t) { log("v177 sweep", t); }
     }
 
-    // ---- #27 autofill off + incognito keyboard ---------------------------------------------------------------
+    // ---- #27 autofill off + incognito keyboard / v2.8.0 #14 IME_FLAG_NO_EXTRACT_UI ----------------------------
 
-    private static void noAutofillTree(View root) {
+    private static void patchTextTree(View root, boolean noAutofill, boolean noExtractUi) {
         try {
-            if (Build.VERSION.SDK_INT >= 26) root.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-            walk(root, 0);
+            if (noAutofill && Build.VERSION.SDK_INT >= 26) root.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+            walk(root, 0, noAutofill, noExtractUi);
         } catch (Throwable ignored) { }
     }
 
-    private static void walk(View v, int depth) {
+    private static void walk(View v, int depth, boolean noAutofill, boolean noExtractUi) {
         if (depth > 60) return;
-        if (v instanceof TextView) incognitoField((TextView) v, false);
+        if (v instanceof TextView) patchTextField((TextView) v, false, noAutofill, noExtractUi);
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) walk(g.getChildAt(i), depth + 1);
+            for (int i = 0; i < g.getChildCount(); i++) walk(g.getChildAt(i), depth + 1, noAutofill, noExtractUi);
         }
     }
 
-    /** IME_FLAG_NO_PERSONALIZED_LEARNING (API 26) on editable fields; restarts the IME when the field is focused. */
-    private static void incognitoField(TextView t, boolean focused) {
+    private static void patchTextField(TextView t, boolean focused, boolean noAutofill, boolean noExtractUi) {
         try {
             if (!t.onCheckIsTextEditor()) return;
-            if (Build.VERSION.SDK_INT >= 26) t.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+            if (noAutofill && Build.VERSION.SDK_INT >= 26) t.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
             int o = t.getImeOptions();
-            int want = o | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+            int want = o;
+            if (noAutofill) want |= EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+            if (noExtractUi) want |= EditorInfo.IME_FLAG_NO_EXTRACT_UI;
             if (o != want) {
                 t.setImeOptions(want);
-                // password fields already never learn; keep their input type untouched
                 if (focused && (t.getInputType() & InputType.TYPE_MASK_CLASS) != 0) {
                     InputMethodManager imm = (InputMethodManager) t.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
                     if (imm != null) imm.restartInput(t);
                 }
             }
         } catch (Throwable ignored) { }
+    }
+
+    // ---- #24 clear WebView cookies ---------------------------------------------------------------------------
+
+    @SuppressWarnings("deprecation")
+    private static void clearWebCookies() {
+        try {
+            android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+            if (cm != null) {
+                if (Build.VERSION.SDK_INT >= 21) cm.removeAllCookies(null);
+                else cm.removeAllCookie();
+                cm.flush();
+            }
+        } catch (Throwable t) { log("webCookies", t); }
     }
 
     // ---- #25 clear notifications ----------------------------------------------------------------------------
@@ -322,7 +389,7 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
                     try {
                         if (!Intent.ACTION_SCREEN_OFF.equals(i.getAction())) return;
                         if (cfg.lockEnabled() && cfg.lockOnScreenOff) Gate.lockNow();
-                        if (cfg.exitOnScreenOff) exitApp();
+                        if (cfg.exitOnScreenOff) exitApp(false);
                     } catch (Throwable t) { log("screen off", t); }
                 }
             };
@@ -332,7 +399,7 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
         } catch (Throwable t) { log("receiver", t); }
     }
 
-    private void exitApp() {
+    private void exitApp(final boolean force) {
         final ArrayList<Activity> all = new ArrayList<Activity>();
         synchronized (live) { for (WeakReference<Activity> w : live) { Activity a = w.get(); if (a != null) all.add(a); } }
         for (Activity a : all) {
@@ -341,7 +408,7 @@ public final class StubRuntime implements Application.ActivityLifecycleCallbacks
         // give onPause/onStop a moment to save state, then end the process like "Exit app on screen off"
         main.postDelayed(new Runnable() {
             @Override public void run() {
-                try { if (started == 0) Process.killProcess(Process.myPid()); } catch (Throwable ignored) { }
+                try { if (force || started == 0) Process.killProcess(Process.myPid()); } catch (Throwable ignored) { }
             }
         }, 700);
     }

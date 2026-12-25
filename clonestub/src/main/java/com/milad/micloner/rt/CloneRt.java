@@ -6,27 +6,43 @@ import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.InstallSourceInfo;
+import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationManager;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.net.NetworkInfo;
+import android.net.Uri;
+import android.net.wifi.ScanResult;
+import android.net.wifi.WifiConfiguration;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
+import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.Vibrator;
 import android.provider.Settings;
+import android.telephony.TelephonyManager;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewManager;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
@@ -40,10 +56,15 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.TimeZone;
 
 /**
  * v1.7.7 runtime of the "Remove ads" and "Allow screenshots" code patches (research/18).
@@ -551,7 +572,70 @@ public final class CloneRt {
     // =========================================================================================================
 
     public static final String RT_PROPS_PATH = "micloner/rt.properties";
+    public static final String RT_OVERLAY_PATH = "no_backup/micloner/rt_overlay.properties";
+    public static final String[] RT_OVERLAY_KEYS = {
+        "id.android", "hide.devOptions", "hide.mockLocation", "net.userAgent",
+        "loc.lat", "loc.lng", "installer.pkg",
+        "bat.level", "bat.charging", "bat.temp",
+        "op.mcc", "op.mnc", "op.name", "op.country",
+        "time.offsetMs", "time.freeze",
+    };
+    public static volatile String dataDir;
+    public static volatile String apkPath;
     private static volatile Properties rtProps;
+    private static volatile String cachedSelfPkg;
+
+    private static void ensurePathsFromActivityThread() {
+        if (dataDir != null) return;
+        try {
+            Class<?> atClass = Class.forName("android.app.ActivityThread");
+            Object at = atClass.getDeclaredMethod("currentActivityThread").invoke(null);
+            if (at == null) return;
+            Field fBound = atClass.getDeclaredField("mBoundApplication");
+            fBound.setAccessible(true);
+            Object bound = fBound.get(at);
+            if (bound == null) return;
+            Field fInfo = bound.getClass().getDeclaredField("appInfo");
+            fInfo.setAccessible(true);
+            android.content.pm.ApplicationInfo ai = (android.content.pm.ApplicationInfo) fInfo.get(bound);
+            if (ai != null) {
+                if (dataDir == null && ai.dataDir != null) dataDir = ai.dataDir;
+                if (apkPath == null && ai.sourceDir != null) apkPath = ai.sourceDir;
+                if (cachedSelfPkg == null && ai.packageName != null) cachedSelfPkg = ai.packageName;
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private static void applyOverlay(Properties p) {
+        ensurePathsFromActivityThread();
+        String dir = dataDir;
+        if (dir == null || dir.length() == 0) return;
+        try {
+            File f = new File(dir, RT_OVERLAY_PATH);
+            if (!f.isFile()) return;
+            String apk = apkPath;
+            if (apk != null) {
+                long built = new File(apk).lastModified();
+                if (built > 0 && f.lastModified() < built) {
+                    //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+                    return;
+                }
+            }
+            Properties o = new Properties();
+            InputStream in = new FileInputStream(f);
+            try { o.load(in); } finally { in.close(); }
+            if (!"1".equals(o.getProperty("overlay"))) return;
+            for (String k : RT_OVERLAY_KEYS) {
+                String v = o.getProperty(k);
+                if (v != null) {
+                    if (v.length() == 0) p.remove(k); else p.setProperty(k, v);
+                }
+            }
+        } catch (Throwable t) {
+            log("rt_overlay: " + t);
+        }
+    }
 
     private static Properties props() {
         Properties p = rtProps;
@@ -570,9 +654,38 @@ public final class CloneRt {
             } finally {
                 if (in != null) try { in.close(); } catch (Throwable ignored) { }
             }
+            applyOverlay(p);
             rtProps = p;
             return p;
         }
+    }
+
+    public static void reloadProps() {
+        synchronized (CloneRt.class) {
+            rtProps = null;
+            cachedFakeLoc = null;
+            fakeLocLoaded = false;
+            timeConfigLoaded = false;
+        }
+    }
+
+    private static String selfPackage() {
+        String s = cachedSelfPkg;
+        if (s != null && s.length() > 0) return s;
+        String prop = props().getProperty("self.pkg", "").trim();
+        if (prop.length() > 0) { cachedSelfPkg = prop; return prop; }
+        ensurePathsFromActivityThread();
+        s = cachedSelfPkg;
+        if (s != null && s.length() > 0) return s;
+        try {
+            Class<?> atClass = Class.forName("android.app.ActivityThread");
+            Object name = atClass.getDeclaredMethod("currentPackageName").invoke(null);
+            if (name instanceof String && ((String) name).length() > 0) {
+                cachedSelfPkg = (String) name;
+                return cachedSelfPkg;
+            }
+        } catch (Throwable ignored) { }
+        return null;
     }
 
     private static String spoofedAndroidId() {
@@ -899,5 +1012,409 @@ public final class CloneRt {
             return fake;
         }
         return lm != null ? lm.getLastKnownLocation(provider) : null;
+    }
+
+    // =========================================================================================================
+    // v2.8.0 #1 Installer Source Spoof (default: com.android.vending)
+    // =========================================================================================================
+
+    private static String installerPkg() {
+        String v = props().getProperty("installer.pkg", "").trim();
+        return v.length() > 0 ? v : null;
+    }
+
+    @SuppressWarnings("deprecation")
+    public static String pmGetInstallerPackageName(PackageManager pm, String pkg) {
+        String fake = installerPkg();
+        String self = selfPackage();
+        if (fake != null && (pkg == null || (self != null && self.equals(pkg)))) return fake;
+        return pm != null ? pm.getInstallerPackageName(pkg) : null;
+    }
+
+    public static InstallSourceInfo pmGetInstallSourceInfo(PackageManager pm, String pkg) throws PackageManager.NameNotFoundException {
+        if (Build.VERSION.SDK_INT >= 30) {
+            String fake = installerPkg();
+            String self = selfPackage();
+            if (fake != null && (pkg == null || (self != null && self.equals(pkg)))) {
+                try {
+                    for (Constructor<?> c : InstallSourceInfo.class.getDeclaredConstructors()) {
+                        Class<?>[] pt = c.getParameterTypes();
+                        if (pt.length == 4 && pt[0] == String.class && pt[2] == String.class && pt[3] == String.class) {
+                            c.setAccessible(true);
+                            return (InstallSourceInfo) c.newInstance(fake, null, fake, fake);
+                        }
+                        if (pt.length == 5 && pt[0] == String.class && pt[2] == String.class && pt[3] == String.class && pt[4] == int.class) {
+                            c.setAccessible(true);
+                            return (InstallSourceInfo) c.newInstance(fake, null, fake, fake, Integer.valueOf(2));
+                        }
+                    }
+                } catch (Throwable t) {
+                    log("installSourceInfo: " + t);
+                }
+            }
+        }
+        return pm.getInstallSourceInfo(pkg);
+    }
+
+    // =========================================================================================================
+    // v2.8.0 #2 Hide Accessibility Services
+    // =========================================================================================================
+
+    public static boolean accIsEnabled(AccessibilityManager am) { return false; }
+
+    public static boolean accIsTouchExplorationEnabled(AccessibilityManager am) { return false; }
+
+    public static List<android.accessibilityservice.AccessibilityServiceInfo> accGetEnabledList(AccessibilityManager am, int feedbackTypeFlags) {
+        return Collections.emptyList();
+    }
+
+    @SuppressWarnings("deprecation")
+    public static List<android.accessibilityservice.AccessibilityServiceInfo> accGetInstalledList(AccessibilityManager am) {
+        return Collections.emptyList();
+    }
+
+    // =========================================================================================================
+    // v2.8.0 #3 Fake Battery (level, charging, temperature)
+    // =========================================================================================================
+
+    private static int fakeBatLevel() {
+        try {
+            String v = props().getProperty("bat.level", "").trim();
+            if (v.length() > 0) return Math.max(0, Math.min(100, Integer.parseInt(v)));
+        } catch (Throwable ignored) { }
+        return -1;
+    }
+
+    private static Boolean fakeBatCharging() {
+        String v = props().getProperty("bat.charging", "").trim();
+        if ("1".equals(v)) return Boolean.TRUE;
+        if ("0".equals(v)) return Boolean.FALSE;
+        return null;
+    }
+
+    private static int fakeBatTempTenths() {
+        try {
+            String v = props().getProperty("bat.temp", "").trim();
+            if (v.length() > 0) return Integer.parseInt(v) * 10;
+        } catch (Throwable ignored) { }
+        return Integer.MIN_VALUE;
+    }
+
+    public static int batGetIntProperty(BatteryManager bm, int id) {
+        if (id == BatteryManager.BATTERY_PROPERTY_CAPACITY) {
+            int lv = fakeBatLevel();
+            if (lv >= 0) return lv;
+        } else if (id == BatteryManager.BATTERY_PROPERTY_STATUS && Build.VERSION.SDK_INT >= 26) {
+            Boolean ch = fakeBatCharging();
+            if (ch != null) return ch.booleanValue() ? BatteryManager.BATTERY_STATUS_CHARGING : BatteryManager.BATTERY_STATUS_DISCHARGING;
+        }
+        return bm != null ? bm.getIntProperty(id) : Integer.MIN_VALUE;
+    }
+
+    public static boolean batIsCharging(BatteryManager bm) {
+        Boolean ch = fakeBatCharging();
+        if (ch != null) return ch.booleanValue();
+        return bm != null && Build.VERSION.SDK_INT >= 23 && bm.isCharging();
+    }
+
+    public static int intentGetIntExtra(Intent it, String name, int def) {
+        if (it == null) return def;
+        if ("level".equals(name) || "scale".equals(name) || "status".equals(name) || "plugged".equals(name) || "temperature".equals(name)) {
+            if (Intent.ACTION_BATTERY_CHANGED.equals(it.getAction())) {
+                if ("level".equals(name)) {
+                    int lv = fakeBatLevel();
+                    if (lv >= 0) return lv;
+                } else if ("scale".equals(name)) {
+                    if (fakeBatLevel() >= 0) return 100;
+                } else if ("status".equals(name)) {
+                    Boolean ch = fakeBatCharging();
+                    if (ch != null) return ch.booleanValue() ? BatteryManager.BATTERY_STATUS_CHARGING : BatteryManager.BATTERY_STATUS_DISCHARGING;
+                } else if ("plugged".equals(name)) {
+                    Boolean ch = fakeBatCharging();
+                    if (ch != null) return ch.booleanValue() ? BatteryManager.BATTERY_PLUGGED_USB : 0;
+                } else if ("temperature".equals(name)) {
+                    int t = fakeBatTempTenths();
+                    if (t != Integer.MIN_VALUE) return t;
+                }
+            }
+        }
+        return it.getIntExtra(name, def);
+    }
+
+    // =========================================================================================================
+    // v2.8.0 #4 Fake Operator / SIM (MCC, MNC, carrier name, country ISO)
+    // =========================================================================================================
+
+    private static String opMccMnc() {
+        String mcc = props().getProperty("op.mcc", "").trim();
+        String mnc = props().getProperty("op.mnc", "").trim();
+        String combined = mcc + mnc;
+        return combined.length() >= 5 ? combined : null;
+    }
+
+    private static String opName() {
+        String v = props().getProperty("op.name", "").trim();
+        return v.length() > 0 ? v : null;
+    }
+
+    private static String opCountry() {
+        String v = props().getProperty("op.country", "").trim().toLowerCase(Locale.US);
+        return v.length() == 2 ? v : null;
+    }
+
+    public static String telGetSimOperator(TelephonyManager tm) {
+        String v = opMccMnc();
+        if (v != null) return v;
+        return tm != null ? tm.getSimOperator() : "";
+    }
+
+    public static String telGetNetworkOperator(TelephonyManager tm) {
+        String v = opMccMnc();
+        if (v != null) return v;
+        return tm != null ? tm.getNetworkOperator() : "";
+    }
+
+    public static String telGetSimOperatorName(TelephonyManager tm) {
+        String v = opName();
+        if (v != null) return v;
+        return tm != null ? tm.getSimOperatorName() : "";
+    }
+
+    public static String telGetNetworkOperatorName(TelephonyManager tm) {
+        String v = opName();
+        if (v != null) return v;
+        return tm != null ? tm.getNetworkOperatorName() : "";
+    }
+
+    public static String telGetSimCountryIso(TelephonyManager tm) {
+        String v = opCountry();
+        if (v != null) return v;
+        return tm != null ? tm.getSimCountryIso() : "";
+    }
+
+    public static String telGetNetworkCountryIso(TelephonyManager tm) {
+        String v = opCountry();
+        if (v != null) return v;
+        return tm != null ? tm.getNetworkCountryIso() : "";
+    }
+
+    public static int telGetSimState(TelephonyManager tm) {
+        if (opMccMnc() != null || opName() != null || opCountry() != null) return TelephonyManager.SIM_STATE_READY;
+        return tm != null ? tm.getSimState() : TelephonyManager.SIM_STATE_UNKNOWN;
+    }
+
+    // =========================================================================================================
+    // v2.8.0 #5 Hide Wi-Fi Info (SSID / BSSID / MAC / scan results)
+    // =========================================================================================================
+
+    public static String wifiGetSSID(WifiInfo wi) { return "<unknown ssid>"; }
+
+    public static String wifiGetBSSID(WifiInfo wi) { return "02:00:00:00:00:00"; }
+
+    public static String wifiGetMacAddress(WifiInfo wi) { return "02:00:00:00:00:00"; }
+
+    public static int wifiGetNetworkId(WifiInfo wi) { return -1; }
+
+    public static List<ScanResult> wifiGetScanResults(WifiManager wm) { return Collections.emptyList(); }
+
+    @SuppressWarnings("deprecation")
+    public static List<WifiConfiguration> wifiGetConfiguredNetworks(WifiManager wm) { return Collections.emptyList(); }
+
+    // =========================================================================================================
+    // v2.8.0 #7 Fake / Freeze Date & Time (Java System.currentTimeMillis & Calendar.getInstance)
+    // =========================================================================================================
+
+    private static volatile boolean timeConfigLoaded;
+    private static volatile long timeOffsetMs;
+    private static volatile boolean timeFreeze;
+    private static volatile long frozenAtMs;
+
+    private static void ensureTimeConfig() {
+        if (timeConfigLoaded) return;
+        synchronized (CloneRt.class) {
+            if (timeConfigLoaded) return;
+            long off = 0L;
+            boolean frz = false;
+            try {
+                String sOff = props().getProperty("time.offsetMs", "").trim();
+                if (sOff.length() > 0) off = Long.parseLong(sOff);
+                frz = "1".equals(props().getProperty("time.freeze"));
+            } catch (Throwable ignored) { }
+            timeOffsetMs = off;
+            timeFreeze = frz;
+            frozenAtMs = System.currentTimeMillis() + off;
+            timeConfigLoaded = true;
+        }
+    }
+
+    public static long timeNow() {
+        ensureTimeConfig();
+        return timeFreeze ? frozenAtMs : (System.currentTimeMillis() + timeOffsetMs);
+    }
+
+    public static Calendar calNow() {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(timeNow());
+        return c;
+    }
+
+    public static Calendar calNow(TimeZone tz) {
+        Calendar c = Calendar.getInstance(tz);
+        c.setTimeInMillis(timeNow());
+        return c;
+    }
+
+    public static Calendar calNow(Locale locale) {
+        Calendar c = Calendar.getInstance(locale);
+        c.setTimeInMillis(timeNow());
+        return c;
+    }
+
+    public static Calendar calNow(TimeZone tz, Locale locale) {
+        Calendar c = Calendar.getInstance(tz, locale);
+        c.setTimeInMillis(timeNow());
+        return c;
+    }
+
+    // =========================================================================================================
+    // v2.8.0 #8 Disable Logcat (Java/Kotlin android.util.Log only)
+    // =========================================================================================================
+
+    public static int logZero(String tag, String msg) { return 0; }
+
+    public static int logZero(String tag, String msg, Throwable tr) { return 0; }
+
+    public static int logZero(String tag, Throwable tr) { return 0; }
+
+    public static int logPrintlnZero(int priority, String tag, String msg) { return 0; }
+
+    public static boolean logIsLoggable(String tag, int level) { return false; }
+
+    // =========================================================================================================
+    // v2.8.0 #9 Hide Proxy System Properties
+    // =========================================================================================================
+
+    private static boolean isProxyProp(String key) {
+        if (key == null) return false;
+        return "http.proxyHost".equals(key)
+            || "http.proxyPort".equals(key)
+            || "https.proxyHost".equals(key)
+            || "https.proxyPort".equals(key)
+            || "socksProxyHost".equals(key)
+            || "socksProxyPort".equals(key)
+            || "http.nonProxyHosts".equals(key);
+    }
+
+    public static String sysGetProperty(String key) {
+        if (isProxyProp(key)) return null;
+        return System.getProperty(key);
+    }
+
+    public static String sysGetProperty(String key, String def) {
+        if (isProxyProp(key)) return def;
+        return System.getProperty(key, def);
+    }
+
+    // =========================================================================================================
+    // v2.8.0 #10 Disable Sentry Telemetry
+    // =========================================================================================================
+
+    public static void sentryNoop() { }
+
+    public static void sentryNoop(Object a) { }
+
+    public static void sentryNoop(Object a, Object b) { }
+
+    public static void sentryNoop(Object a, boolean b) { }
+
+    public static void sentryNoop(Object a, Object b, Object c) { }
+
+    public static boolean sentryIsEnabled() { return false; }
+
+    // =========================================================================================================
+    // v2.8.0 #15 Disable Audio Focus (Java AudioManager only)
+    // =========================================================================================================
+
+    @SuppressWarnings("deprecation")
+    public static int amRequestFocus(AudioManager am, AudioManager.OnAudioFocusChangeListener l, int streamType, int durationHint) {
+        return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+
+    public static int amRequestFocus(AudioManager am, AudioFocusRequest req) {
+        return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+
+    @SuppressWarnings("deprecation")
+    public static int amAbandonFocus(AudioManager am, AudioManager.OnAudioFocusChangeListener l) {
+        return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+
+    public static int amAbandonFocusRequest(AudioManager am, AudioFocusRequest req) {
+        return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+
+    // =========================================================================================================
+    // v2.8.0 #24 Disable WebView JavaScript
+    // =========================================================================================================
+
+    public static void webSetJsEnabled(WebSettings ws, boolean enabled) {
+        if (ws != null) ws.setJavaScriptEnabled(false);
+    }
+
+    // =========================================================================================================
+    // v2.8.0 #25 Block Play Store Redirects / Store Update Intents
+    // =========================================================================================================
+
+    private static boolean isPlayStoreIntent(Intent i) {
+        if (i == null) return false;
+        String action = i.getAction();
+        if (action != null && !Intent.ACTION_VIEW.equals(action)) return false;
+        Uri data = i.getData();
+        if (data != null) {
+            String scheme = data.getScheme();
+            if ("market".equalsIgnoreCase(scheme)) return true;
+            String host = data.getHost();
+            String path = data.getPath();
+            if (host != null) {
+                String h = host.toLowerCase(Locale.US);
+                if (("play.google.com".equals(h) || "market.android.com".equals(h))
+                    && (path == null || path.startsWith("/store/apps") || path.startsWith("/details"))) {
+                    return true;
+                }
+            }
+        }
+        String pkg = i.getPackage();
+        if ("com.android.vending".equals(pkg) && Intent.ACTION_VIEW.equals(action)) return true;
+        return false;
+    }
+
+    public static void actStartActivity(Activity a, Intent intent) {
+        if (isPlayStoreIntent(intent)) { log("blocked Play Store intent: " + intent.getData()); return; }
+        if (a != null) a.startActivity(intent);
+    }
+
+    public static void actStartActivity(Activity a, Intent intent, Bundle opts) {
+        if (isPlayStoreIntent(intent)) { log("blocked Play Store intent: " + intent.getData()); return; }
+        if (a != null) a.startActivity(intent, opts);
+    }
+
+    public static void actStartActivityForResult(Activity a, Intent intent, int reqCode) {
+        if (isPlayStoreIntent(intent)) { log("blocked Play Store intent: " + intent.getData()); return; }
+        if (a != null) a.startActivityForResult(intent, reqCode);
+    }
+
+    public static void actStartActivityForResult(Activity a, Intent intent, int reqCode, Bundle opts) {
+        if (isPlayStoreIntent(intent)) { log("blocked Play Store intent: " + intent.getData()); return; }
+        if (a != null) a.startActivityForResult(intent, reqCode, opts);
+    }
+
+    public static void ctxStartActivity(Context c, Intent intent) {
+        if (isPlayStoreIntent(intent)) { log("blocked Play Store intent: " + intent.getData()); return; }
+        if (c != null) c.startActivity(intent);
+    }
+
+    public static void ctxStartActivity(Context c, Intent intent, Bundle opts) {
+        if (isPlayStoreIntent(intent)) { log("blocked Play Store intent: " + intent.getData()); return; }
+        if (c != null) c.startActivity(intent, opts);
     }
 }

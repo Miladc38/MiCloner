@@ -150,7 +150,15 @@ fun OptRow(title: Int, desc: Int?, checked: Boolean, onChange: (Boolean) -> Unit
 
 // ---- presets ----------------------------------------------------------------------------------------------------
 
-enum class EditorPreset(val label: Int) { RECOMMENDED(R.string.preset_recommended), HARDENED(R.string.preset_hardened), QUIET(R.string.preset_quiet) }
+enum class EditorPreset(val label: Int) {
+    RECOMMENDED(R.string.preset_recommended),
+    HARDENED(R.string.preset_hardened),
+    QUIET(R.string.preset_quiet),
+    STEALTH(R.string.preset_stealth),
+    FOCUS(R.string.preset_focus),
+    BANKING_SAFE(R.string.preset_banking_safe),
+    INSPECT(R.string.preset_inspect),
+}
 
 class PresetResult(val options: CloneOptions, val addRemoved: Set<String>, val disableBackup: Boolean?, val ownKey: Boolean?)
 
@@ -164,6 +172,29 @@ fun applyPreset(p: EditorPreset, o: CloneOptions, perms: List<String>): PresetRe
         )
         EditorPreset.QUIET -> PresetResult(
             o.copy(shareMenu = false, textMenu = false, appShortcuts = false, widgets = false, qsTiles = false, battery = "restricted"),
+            emptySet(), null, null,
+        )
+        EditorPreset.STEALTH -> PresetResult(
+            o.copy(
+                spoofAndroidId = true, hideDevOptions = true, hideVpn = true, hideMockLocation = true,
+                spoofInstaller = true, hideAccessibility = true, fakeBattery = true, noAutofill = true,
+                analyticsOff = true, disableSentry = true,
+            ),
+            privacyPerms, null, null,
+        )
+        EditorPreset.FOCUS -> PresetResult(
+            o.copy(
+                blockWakeLocks = true, disableVibration = true, disableAudioFocus = true,
+                exitTimerMinutes = 30, clearNotifsOnExit = true, noBootStart = true,
+            ),
+            emptySet(), null, null,
+        )
+        EditorPreset.BANKING_SAFE -> PresetResult(
+            o.copy(manifestOnly = true, keepDataOnUninstall = true, noRelayoutOnRotate = true),
+            emptySet(), null, null,
+        )
+        EditorPreset.INSPECT -> PresetResult(
+            o.copy(trustUserCa = true, clearWebCookiesOnExit = true, blockPlayStore = true),
             emptySet(), null, null,
         )
     }
@@ -260,7 +291,9 @@ fun PrivacySection(
 ) {
     val privacyChanged = (listOf(AD_ID) + PRIVACY_PHONE + PRIVACY_LOCATION + PRIVACY_WIFI).any { it in removed }
     val changed = privacyChanged || o.hideOtherApps || o.analyticsOff || o.noScreenshots || o.privateComponents || o.noSharedStorage ||
-        o.allowScreenshots || o.hideRecentsPreview || o.noAutofill || o.privateClipboard || o.spoofAndroidId || o.fakeLocation
+        o.allowScreenshots || o.hideRecentsPreview || o.noAutofill || o.privateClipboard || o.spoofAndroidId || o.fakeLocation ||
+        o.disableSentry || o.hideAccessibility || o.fakeBattery || o.fakeOperator || o.hideWifiInfo || o.fakeInstallTime || o.fakeTime
+    val dexBlocked = stringResource(R.string.chip_manifest_only).takeIf { o.manifestOnly }
     CollapsibleSection("privacy", stringResource(R.string.section_privacy), R.drawable.ms_shield, changed) {
         Text(stringResource(R.string.privacy_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         top()
@@ -277,16 +310,85 @@ fun PrivacySection(
         OptRow(R.string.opt_hide_other_apps, R.string.opt_hide_other_apps_desc, o.hideOtherApps, { set(o.copy(hideOtherApps = it)) },
             chip = stringResource(R.string.chip_old_target).takeIf { scan != null && scan.targetSdk in 1..29 })
         OptRow(R.string.opt_analytics_off, R.string.opt_analytics_off_desc, o.analyticsOff, { set(o.copy(analyticsOff = it)) })
+        OptRow(R.string.opt_disable_sentry, R.string.opt_disable_sentry_desc, o.disableSentry, { set(o.copy(disableSentry = it)) })
         OptRow(R.string.opt_no_screenshots, R.string.opt_no_screenshots_desc, o.noScreenshots, { set(o.copy(noScreenshots = it, allowScreenshots = if (it) false else o.allowScreenshots)) },
             blocked = stringResource(R.string.chip_android9).takeIf { sdk < 28 })
         OptRow(R.string.opt_private_components, R.string.opt_private_components_desc, o.privateComponents, { set(o.copy(privateComponents = it)) })
         OptRow(R.string.opt_no_shared_storage, R.string.opt_no_shared_storage_desc, o.noSharedStorage, { set(o.copy(noSharedStorage = it)) })
         OptRow(R.string.opt_private_clipboard, R.string.opt_private_clipboard_desc, o.privateClipboard, { set(o.copy(privateClipboard = it)) },
-            blocked = stringResource(R.string.chip_manifest_only).takeIf { o.manifestOnly },
+            blocked = dexBlocked,
             warn = stringResource(R.string.opt_private_clipboard_warn).takeIf { o.privateClipboard && !o.manifestOnly })
         OptRow(R.string.opt_spoof_android_id, R.string.opt_spoof_android_id_desc, o.spoofAndroidId, { set(o.copy(spoofAndroidId = it)) },
-            blocked = stringResource(R.string.chip_manifest_only).takeIf { o.manifestOnly },
+            blocked = dexBlocked,
             warn = stringResource(R.string.opt_spoof_android_id_warn).takeIf { o.spoofAndroidId && !o.manifestOnly })
+        OptRow(R.string.opt_hide_accessibility, R.string.opt_hide_accessibility_desc, o.hideAccessibility, { set(o.copy(hideAccessibility = it)) },
+            blocked = dexBlocked,
+            warn = stringResource(R.string.opt_hide_accessibility_warn).takeIf { o.hideAccessibility && !o.manifestOnly })
+        OptRow(R.string.opt_hide_wifi_info, R.string.opt_hide_wifi_info_desc, o.hideWifiInfo, { set(o.copy(hideWifiInfo = it)) },
+            blocked = dexBlocked,
+            warn = stringResource(R.string.opt_hide_wifi_info_warn).takeIf { o.hideWifiInfo && !o.manifestOnly })
+        OptRow(R.string.opt_fake_battery, R.string.opt_fake_battery_desc, o.fakeBattery, { set(o.copy(fakeBattery = it)) }, blocked = dexBlocked)
+        AnimatedVisibility(o.fakeBattery && !o.manifestOnly, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = o.fakeBatteryLevel.toString(),
+                    onValueChange = { s -> set(o.copy(fakeBatteryLevel = (s.filter(Char::isDigit).take(3).toIntOrNull() ?: 0).coerceIn(0, 100))) },
+                    label = { Text(stringResource(R.string.opt_bat_level)) },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = o.fakeBatteryTemp.toString(),
+                    onValueChange = { s -> set(o.copy(fakeBatteryTemp = (s.filter { it.isDigit() || it == '-' }.take(3).toIntOrNull() ?: 25).coerceIn(-20, 80))) },
+                    label = { Text(stringResource(R.string.opt_bat_temp)) },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+                FilterChip(selected = o.fakeBatteryCharging, onClick = { set(o.copy(fakeBatteryCharging = !o.fakeBatteryCharging)) },
+                    label = { Text(stringResource(R.string.opt_bat_charging)) }, shape = CircleShape)
+            }
+        }
+        OptRow(R.string.opt_fake_operator, R.string.opt_fake_operator_desc, o.fakeOperator, { set(o.copy(fakeOperator = it)) }, blocked = dexBlocked)
+        AnimatedVisibility(o.fakeOperator && !o.manifestOnly, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = o.fakeOpMcc, onValueChange = { set(o.copy(fakeOpMcc = it.filter(Char::isDigit).take(3))) },
+                        label = { Text(stringResource(R.string.opt_op_mcc)) }, singleLine = true, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.OutlinedTextField(
+                        value = o.fakeOpMnc, onValueChange = { set(o.copy(fakeOpMnc = it.filter(Char::isDigit).take(3))) },
+                        label = { Text(stringResource(R.string.opt_op_mnc)) }, singleLine = true, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.OutlinedTextField(
+                        value = o.fakeOpCountry, onValueChange = { set(o.copy(fakeOpCountry = it.filter(Char::isLetter).take(2).lowercase(java.util.Locale.US))) },
+                        label = { Text(stringResource(R.string.opt_op_country)) }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = o.fakeOpName, onValueChange = { set(o.copy(fakeOpName = it.take(40))) },
+                    label = { Text(stringResource(R.string.opt_op_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        OptRow(R.string.opt_fake_install_time, R.string.opt_fake_install_time_desc, o.fakeInstallTime,
+            { on -> set(o.copy(fakeInstallTime = on, fakeInstallTs = if (on && o.fakeInstallTs <= 0L) 1704067200000L else o.fakeInstallTs)) },
+            blocked = stubBlocked(o))
+        OptRow(R.string.opt_fake_time, R.string.opt_fake_time_desc, o.fakeTime, { set(o.copy(fakeTime = it)) },
+            blocked = dexBlocked,
+            warn = stringResource(R.string.opt_fake_time_warn).takeIf { o.fakeTime && !o.manifestOnly })
+        AnimatedVisibility(o.fakeTime && !o.manifestOnly, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = o.fakeTimeOffsetHours.toString(),
+                    onValueChange = { s -> set(o.copy(fakeTimeOffsetHours = s.filter { it.isDigit() || it == '-' }.take(6).toIntOrNull() ?: 0)) },
+                    label = { Text(stringResource(R.string.opt_time_offset_h)) },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+                FilterChip(selected = o.fakeTimeFreeze, onClick = { set(o.copy(fakeTimeFreeze = !o.fakeTimeFreeze)) },
+                    label = { Text(stringResource(R.string.opt_time_freeze)) }, shape = CircleShape)
+            }
+        }
         var showLocPicker by remember { mutableStateOf(false) }
         val locBlocked = stringResource(R.string.chip_manifest_only).takeIf { o.manifestOnly }
         val locEnabled = locBlocked == null
@@ -345,12 +447,26 @@ fun NetworkSection(
     val wifiOff = PRIVACY_WIFI.filter { it in perms }.let { it.isNotEmpty() && it.all { p -> p in removed } }
     val netPerms = listOf("android.permission.ACCESS_NETWORK_STATE", "android.permission.CHANGE_NETWORK_STATE", "android.permission.CHANGE_WIFI_STATE")
     val proxyOn = o.proxyHost.isNotBlank() && o.proxyPort in 1..65535
-    val netChanged = o.noInternet || o.blockCleartext || wifiOff || o.userAgent.isNotBlank() || proxyOn
+    val netChanged = o.noInternet || o.blockCleartext || wifiOff || o.userAgent.isNotBlank() || proxyOn ||
+        o.trustUserCa || o.hideProxyProps || o.clearWebCookiesOnExit || o.disableWebJs || o.blockPlayStore
     val netNeeds9 = stubBlocked(o)
+    val dexBlocked = stringResource(R.string.chip_manifest_only).takeIf { o.manifestOnly }
     CollapsibleSection("network", stringResource(R.string.sec_network), R.drawable.ms_public, netChanged) {
         OptRow(R.string.opt_no_internet, R.string.opt_no_internet_desc, o.noInternet, { set(o.copy(noInternet = it)) })
         OptRow(R.string.opt_block_cleartext, R.string.opt_block_cleartext_desc, o.blockCleartext, { set(o.copy(blockCleartext = it)) },
-            blocked = stringResource(R.string.chip_own_rules).takeIf { scan?.hasNetworkSecurityConfig == true })
+            blocked = stringResource(R.string.chip_own_rules).takeIf { !o.trustUserCa && scan?.hasNetworkSecurityConfig == true })
+        OptRow(R.string.opt_trust_user_ca, R.string.opt_trust_user_ca_desc, o.trustUserCa, { set(o.copy(trustUserCa = it)) },
+            warn = stringResource(R.string.opt_trust_user_ca_warn).takeIf { o.trustUserCa })
+        OptRow(R.string.opt_hide_proxy_props, R.string.opt_hide_proxy_props_desc, o.hideProxyProps, { set(o.copy(hideProxyProps = it)) },
+            blocked = dexBlocked,
+            warn = stringResource(R.string.opt_hide_proxy_props_warn).takeIf { o.hideProxyProps && !o.manifestOnly })
+        OptRow(R.string.opt_clear_web_cookies, R.string.opt_clear_web_cookies_desc, o.clearWebCookiesOnExit, { set(o.copy(clearWebCookiesOnExit = it)) },
+            blocked = netNeeds9)
+        OptRow(R.string.opt_disable_web_js, R.string.opt_disable_web_js_desc, o.disableWebJs, { set(o.copy(disableWebJs = it)) },
+            blocked = dexBlocked,
+            warn = stringResource(R.string.opt_disable_web_js_warn).takeIf { o.disableWebJs && !o.manifestOnly })
+        OptRow(R.string.opt_block_play_store, R.string.opt_block_play_store_desc, o.blockPlayStore, { set(o.copy(blockPlayStore = it)) },
+            blocked = dexBlocked)
         if (onToggleGroup != null) {
             val req = PRIVACY_WIFI.filter { it in perms }
             OptRow(R.string.privacy_wifi, R.string.privacy_wifi_desc, wifiOff, { onToggleGroup(PRIVACY_WIFI, it) },
@@ -439,7 +555,8 @@ fun DisplaySection(
 ) {
     val c = MaterialTheme.colorScheme
     val changed = o.fullscreen || o.keepScreenOn || o.allowScreenSleep || o.locale.isNotEmpty() || o.timeZone.isNotEmpty() || orientation != null || resizeable ||
-        o.pictureInPicture || o.maxBrightness || o.forceDark || o.fontScale > 0f || o.softInputMode.isNotEmpty()
+        o.pictureInPicture || o.maxBrightness || o.forceDark || o.fontScale > 0f || o.softInputMode.isNotEmpty() ||
+        o.noRelayoutOnRotate || o.noExtractUi || o.statusBarColor.isNotBlank() || o.navBarColor.isNotBlank()
     val needs9 = stubBlocked(o)
     CollapsibleSection("display", stringResource(R.string.sec_display), R.drawable.ms_open_in_full, changed) {
         Text(stringResource(R.string.opt_orientation), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
@@ -453,7 +570,15 @@ fun DisplaySection(
             }
         }
         Spacer(Modifier.height(6.dp))
+        OptRow(R.string.opt_no_relayout_rotate, R.string.opt_no_relayout_rotate_desc, o.noRelayoutOnRotate, { set(o.copy(noRelayoutOnRotate = it)) })
+        OptRow(R.string.opt_no_extract_ui, R.string.opt_no_extract_ui_desc, o.noExtractUi, { set(o.copy(noExtractUi = it)) }, blocked = needs9)
         OptRow(R.string.opt_resizeable, R.string.opt_resizeable_desc, resizeable, onResizeable)
+        Spacer(Modifier.height(6.dp))
+        BarColorPicker(R.string.opt_status_bar_color, o.statusBarColor, needs9 == null) { set(o.copy(statusBarColor = it)) }
+        Spacer(Modifier.height(6.dp))
+        BarColorPicker(R.string.opt_nav_bar_color, o.navBarColor, needs9 == null) { set(o.copy(navBarColor = it)) }
+        Text(stringResource(R.string.opt_bar_color_note), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+        needs9?.let { SmallChip(it) }
         OptRow(R.string.opt_pip, R.string.opt_pip_desc, o.pictureInPicture, { set(o.copy(pictureInPicture = it)) })
         OptRow(R.string.opt_fullscreen, R.string.opt_fullscreen_desc, o.fullscreen, { set(o.copy(fullscreen = it)) }, blocked = needs9)
         AnimatedVisibility(o.fullscreen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
@@ -752,6 +877,51 @@ private fun PairCard(p: PairPart, selected: Boolean, modifier: Modifier, onClick
             if (p.summary != null) {
                 Spacer(Modifier.height(2.dp))
                 Text(p.summary, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BarColorPicker(title: Int, selectedHex: String, enabled: Boolean, onSelect: (String) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val swatches = listOf(
+        "" to androidx.compose.ui.graphics.Color.Transparent,
+        "#000000" to androidx.compose.ui.graphics.Color(0xFF000000),
+        "#1E1E1E" to androidx.compose.ui.graphics.Color(0xFF1E1E1E),
+        "#0D47A1" to androidx.compose.ui.graphics.Color(0xFF0D47A1),
+        "#00695C" to androidx.compose.ui.graphics.Color(0xFF00695C),
+        "#4A148C" to androidx.compose.ui.graphics.Color(0xFF4A148C),
+        "#B71C1C" to androidx.compose.ui.graphics.Color(0xFFB71C1C),
+        "#1B5E20" to androidx.compose.ui.graphics.Color(0xFF1B5E20),
+        "#FFFFFF" to androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+    )
+    Column {
+        Text(stringResource(title), style = MaterialTheme.typography.bodyLarge, color = if (enabled) c.onSurface else c.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            swatches.forEach { (hex, col) ->
+                val sel = selectedHex.equals(hex, ignoreCase = true)
+                if (hex.isEmpty()) {
+                    FilterChip(
+                        selected = sel,
+                        enabled = enabled,
+                        onClick = { onSelect("") },
+                        label = { Text(stringResource(R.string.opt_color_keep), style = MaterialTheme.typography.labelMedium) },
+                        shape = CircleShape,
+                    )
+                } else {
+                    Box(
+                        Modifier.size(if (sel) 34.dp else 30.dp)
+                            .clip(CircleShape)
+                            .background(if (sel) c.primary else c.outlineVariant)
+                            .padding(if (sel) 3.dp else 1.dp)
+                            .clip(CircleShape)
+                            .background(col)
+                            .clickable(enabled = enabled) { onSelect(hex) },
+                    )
+                }
             }
         }
     }

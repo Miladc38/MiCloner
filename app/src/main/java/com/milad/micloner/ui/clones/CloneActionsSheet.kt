@@ -77,6 +77,7 @@ internal class CloneActions(
     val report: () -> Unit,
     val insights: () -> Unit,
     val tools: () -> Unit,
+    val liveRuntime: () -> Unit = {},
     val changes: () -> Unit,
     val obb: () -> Unit,
     /** v1.7.2 link handling (research/17 §2): links of the app open in this clone (true) or the original again (false). */
@@ -202,6 +203,7 @@ internal fun CloneActionsSheet(cell: CloneCell, a: CloneActions, onDismiss: () -
             val advanced = buildList {
                 if (cell.installed) add(Act(R.drawable.ms_insights, stringResource(R.string.ins_menu), a.insights))
                 if (cell.installed) add(Act(R.drawable.ms_developer_mode, stringResource(R.string.tools_menu), a.tools))
+                if (cell.installed) add(Act(R.drawable.ms_tune, stringResource(R.string.rt_live_menu), a.liveRuntime))
                 add(Act(R.drawable.ms_info, stringResource(R.string.what_changed), a.changes))
                 if (cell.installed) add(Act(R.drawable.ms_sports_esports, stringResource(R.string.obb_menu), a.obb))
                 if (cell.installed && android.os.Build.VERSION.SDK_INT >= 31)

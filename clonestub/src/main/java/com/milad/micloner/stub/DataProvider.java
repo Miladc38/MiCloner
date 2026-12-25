@@ -152,6 +152,27 @@ public final class DataProvider extends ContentProvider {
                 File f = new File(ce(), StubConfig.LOCK_OVERLAY);
                 b.putBoolean("ok", !f.exists() || f.delete());
                 b.putInt("killed", killSiblings());
+            } else if ("rtSet".equals(method)) {
+                // v2.8.0 #26: live CloneRt overlay (location, UA, Android ID, battery, operator, time) without rebuild
+                java.util.Properties o = new java.util.Properties();
+                o.setProperty("overlay", "1");
+                if (extras != null) for (String k : extras.keySet()) {
+                    if (k == null || "overlay".equals(k)) continue;
+                    String v = extras.getString(k);
+                    if (v != null) o.setProperty(k, v);
+                }
+                File f = new File(ce(), "no_backup/micloner/rt_overlay.properties");
+                File d = f.getParentFile();
+                if (d != null && !d.isDirectory() && !d.mkdirs()) throw new IOException("mkdir " + d);
+                java.io.StringWriter w = new java.io.StringWriter();
+                o.store(w, "Mi Cloner runtime overlay");
+                Fs.writeAtomic(f, w.toString());
+                b.putInt("killed", killSiblings());
+                b.putBoolean("ok", true);
+            } else if ("rtClear".equals(method)) {
+                File f = new File(ce(), "no_backup/micloner/rt_overlay.properties");
+                b.putBoolean("ok", !f.exists() || f.delete());
+                b.putInt("killed", killSiblings());
             } else if ("clearCrashes".equals(method)) {
                 b.putInt("cleared", CrashRecorder.clear(getContext().getApplicationInfo()));
             } else if ("progress".equals(method)) {

@@ -176,6 +176,42 @@ data class CloneOptions(
     val fakeLocation: Boolean = false,
     val fakeLat: Double = 35.6892,
     val fakeLng: Double = 51.3890,
+    // N. v2.8.0 options (all off/keep by default; items 18/19/20/22/23/27/28 excluded by user)
+    val spoofInstaller: Boolean = false,
+    val installerPkg: String = "com.android.vending",
+    val hideAccessibility: Boolean = false,
+    val fakeBattery: Boolean = false,
+    val fakeBatteryLevel: Int = 85,
+    val fakeBatteryCharging: Boolean = false,
+    val fakeBatteryTemp: Int = 30,
+    val fakeOperator: Boolean = false,
+    val fakeOpMcc: String = "310",
+    val fakeOpMnc: String = "260",
+    val fakeOpName: String = "T-Mobile",
+    val fakeOpCountry: String = "us",
+    val hideWifiInfo: Boolean = false,
+    val fakeInstallTime: Boolean = false,
+    val fakeInstallTs: Long = 0L,
+    val fakeTime: Boolean = false,
+    val fakeTimeOffsetHours: Int = 0,
+    val fakeTimeFreeze: Boolean = false,
+    val disableLogcat: Boolean = false,
+    val hideProxyProps: Boolean = false,
+    val disableSentry: Boolean = false,
+    val disablePlayIntegrity: Boolean = false,
+    val statusBarColor: String = "",
+    val navBarColor: String = "",
+    val noRelayoutOnRotate: Boolean = false,
+    val noExtractUi: Boolean = false,
+    val muteOnStart: Boolean = false,
+    val startVolume: Int = -1,
+    val disableAudioFocus: Boolean = false,
+    val welcomeMessage: String = "",
+    val exitTimerMinutes: Int = 0,
+    val trustUserCa: Boolean = false,
+    val clearWebCookiesOnExit: Boolean = false,
+    val disableWebJs: Boolean = false,
+    val blockPlayStore: Boolean = false,
 ) {
     fun toJson(): String = JSONObject().apply {
         put("hideIcon", hideIcon); put("pinShortcut", pinShortcut); put("shareMenu", shareMenu); put("textMenu", textMenu)
@@ -207,6 +243,23 @@ data class CloneOptions(
         put("fakeLocation", fakeLocation)
         if (fakeLat.isFinite()) put("fakeLat", fakeLat)
         if (fakeLng.isFinite()) put("fakeLng", fakeLng)
+        put("spoofInstaller", spoofInstaller); put("installerPkg", installerPkg)
+        put("hideAccessibility", hideAccessibility)
+        put("fakeBattery", fakeBattery); put("fakeBatteryLevel", fakeBatteryLevel)
+        put("fakeBatteryCharging", fakeBatteryCharging); put("fakeBatteryTemp", fakeBatteryTemp)
+        put("fakeOperator", fakeOperator); put("fakeOpMcc", fakeOpMcc); put("fakeOpMnc", fakeOpMnc)
+        put("fakeOpName", fakeOpName); put("fakeOpCountry", fakeOpCountry)
+        put("hideWifiInfo", hideWifiInfo)
+        put("fakeInstallTime", fakeInstallTime); put("fakeInstallTs", fakeInstallTs)
+        put("fakeTime", fakeTime); put("fakeTimeOffsetHours", fakeTimeOffsetHours); put("fakeTimeFreeze", fakeTimeFreeze)
+        put("disableLogcat", disableLogcat); put("hideProxyProps", hideProxyProps)
+        put("disableSentry", disableSentry); put("disablePlayIntegrity", disablePlayIntegrity)
+        put("statusBarColor", statusBarColor); put("navBarColor", navBarColor)
+        put("noRelayoutOnRotate", noRelayoutOnRotate); put("noExtractUi", noExtractUi)
+        put("muteOnStart", muteOnStart); put("startVolume", startVolume); put("disableAudioFocus", disableAudioFocus)
+        put("welcomeMessage", welcomeMessage); put("exitTimerMinutes", exitTimerMinutes)
+        put("trustUserCa", trustUserCa); put("clearWebCookiesOnExit", clearWebCookiesOnExit)
+        put("disableWebJs", disableWebJs); put("blockPlayStore", blockPlayStore)
         minSdk?.let { put("minSdk", it) }; targetSdk?.let { put("targetSdk", it) }; installLocation?.let { put("installLocation", it) }
         largeHeap?.let { put("largeHeap", it) }; supportsRtl?.let { put("supportsRtl", it) }; extractNativeLibs?.let { put("extractNativeLibs", it) }
     }.toString()
@@ -248,6 +301,9 @@ data class CloneOptions(
         showWhenLocked = showWhenLocked, pictureInPicture = pictureInPicture, tvMode = tvMode,
         softInputMode = softInputMode, askBatteryUnrestricted = askBatteryUnrestricted, makeDebuggable = makeDebuggable,
         forceDark = forceDark,
+        disableSentry = disableSentry,
+        noRelayoutOnRotate = noRelayoutOnRotate,
+        trustUserCa = trustUserCa,
     )
 
     /** Keys for micloner/stub.properties. */
@@ -285,6 +341,17 @@ data class CloneOptions(
         timeZone.replace("\r", "").replace("\n", "").trim()
             .takeIf { com.milad.micloner.stub.StubConfig.isValidTimeZoneId(it) }
             ?.let { put("ui.timeZone", it) }
+        // v2.8.0
+        if (spoofInstaller) put("installer.pkg", installerPkg.trim().ifEmpty { "com.android.vending" })
+        if (fakeInstallTime && fakeInstallTs > 0L) put("install.time", fakeInstallTs.toString())
+        statusBarColor.trim().takeIf { it.isNotEmpty() }?.let { put("ui.statusBarColor", it) }
+        navBarColor.trim().takeIf { it.isNotEmpty() }?.let { put("ui.navBarColor", it) }
+        if (noExtractUi) put("ui.noExtractUi", "1")
+        if (muteOnStart) put("audio.muteOnStart", "1")
+        if (startVolume in 0..100) put("audio.startVolume", startVolume.toString())
+        welcomeMessage.replace('\r', ' ').replace('\n', ' ').trim().takeIf { it.isNotEmpty() }?.let { put("start.welcomeMessage", it) }
+        if (exitTimerMinutes > 0) put("run.exitTimerMin", exitTimerMinutes.coerceIn(1, 1440).toString())
+        if (clearWebCookiesOnExit) put("run.clearWebCookiesOnExit", "1")
         // v1.6.0: lock (PIN / pattern) and calculator disguise are independent, each with its own secret.
         if (lockActive || disguiseActive) {
             put("lock.type", if (lockActive) lockType else "")
@@ -297,12 +364,15 @@ data class CloneOptions(
         }
     }
 
-    /** v1.7.7 + v2.6.2 dex-level code patches wanted for this clone. */
+    /** v1.7.7 + v2.6.2 + v2.8.0 dex-level code patches wanted for this clone. */
     val wantsCodePatch: Boolean get() = removeAds || (allowScreenshots && !noScreenshots) ||
         privateClipboard || spoofAndroidId || hideDevOptions || hideVpn || hideMockLocation ||
-        disableVibration || blockWakeLocks || fakeLocation || userAgent.isNotBlank()
+        disableVibration || blockWakeLocks || fakeLocation || userAgent.isNotBlank() ||
+        spoofInstaller || hideAccessibility || fakeBattery || fakeOperator || hideWifiInfo ||
+        fakeTime || disableLogcat || hideProxyProps || disableSentry || disableAudioFocus ||
+        disableWebJs || blockPlayStore
 
-    /** v2.6.2 keys for micloner/rt.properties (read by CloneRt inside the clone). */
+    /** v2.6.2 + v2.8.0 keys for micloner/rt.properties (read by CloneRt inside the clone). */
     fun rtProps(androidId: String? = null): Map<String, String> = buildMap {
         if (spoofAndroidId && !androidId.isNullOrBlank()) put("id.android", androidId.trim())
         if (hideDevOptions) put("hide.devOptions", "1")
@@ -312,6 +382,23 @@ data class CloneOptions(
             put("loc.lng", String.format(java.util.Locale.US, "%.6f", fakeLng))
         }
         userAgent.replace('\r', ' ').replace('\n', ' ').trim().takeIf { it.isNotEmpty() }?.let { put("net.userAgent", it) }
+        if (spoofInstaller) put("installer.pkg", installerPkg.trim().ifEmpty { "com.android.vending" })
+        if (fakeBattery) {
+            put("bat.level", fakeBatteryLevel.coerceIn(0, 100).toString())
+            put("bat.charging", if (fakeBatteryCharging) "1" else "0")
+            put("bat.temp", fakeBatteryTemp.coerceIn(-20, 80).toString())
+        }
+        if (fakeOperator) {
+            put("op.mcc", fakeOpMcc.trim().ifEmpty { "310" })
+            put("op.mnc", fakeOpMnc.trim().ifEmpty { "260" })
+            put("op.name", fakeOpName.trim().ifEmpty { "Carrier" })
+            put("op.country", fakeOpCountry.trim().lowercase(java.util.Locale.US).ifEmpty { "us" })
+        }
+        if (fakeTime) {
+            val offsetMs = fakeTimeOffsetHours.toLong() * 3600_000L
+            put("time.offsetMs", offsetMs.toString())
+            if (fakeTimeFreeze) put("time.freeze", "1")
+        }
     }
 
     /** #38 a PIN or pattern lock is set up for this clone. */
@@ -322,7 +409,9 @@ data class CloneOptions(
     val needsStub: Boolean get() = loader || ignoreCrashes || noScreenshots || keepScreenOn || allowScreenSleep || fullscreen || clearCache || locale.isNotEmpty() ||
         allowScreenshots || hideRecentsPreview || exitOnScreenOff || incognito || clearNotifsOnExit || noAutofill || lockActive || disguiseActive ||
         bypassSignatureCheck || maxBrightness || forceDark || fontScale in 0.6f..2.0f || clearCacheOnExit || askBatteryUnrestricted ||
-        userAgent.isNotBlank() || timeZone.isNotBlank() || (proxyHost.isNotBlank() && proxyPort in 1..65535)
+        userAgent.isNotBlank() || timeZone.isNotBlank() || (proxyHost.isNotBlank() && proxyPort in 1..65535) ||
+        spoofInstaller || fakeInstallTime || statusBarColor.isNotBlank() || navBarColor.isNotBlank() ||
+        noExtractUi || muteOnStart || startVolume >= 0 || welcomeMessage.isNotBlank() || exitTimerMinutes > 0 || clearWebCookiesOnExit
 
     /** ABIs to leave out: every known ABI this phone can't run (never one it supports). */
     fun abisToDrop(): Set<String> = if (!dropAbis) emptySet() else KNOWN_ABIS - Build.SUPPORTED_ABIS.toSet()
@@ -443,6 +532,41 @@ data class CloneOptions(
                 fakeLocation = o.optBoolean("fakeLocation"),
                 fakeLat = o.optDouble("fakeLat", 35.6892).let { if (it.isFinite() && it in -90.0..90.0) it else 35.6892 },
                 fakeLng = o.optDouble("fakeLng", 51.3890).let { if (it.isFinite() && it in -180.0..180.0) it else 51.3890 },
+                spoofInstaller = o.optBoolean("spoofInstaller"),
+                installerPkg = o.optString("installerPkg", "com.android.vending").ifBlank { "com.android.vending" },
+                hideAccessibility = o.optBoolean("hideAccessibility"),
+                fakeBattery = o.optBoolean("fakeBattery"),
+                fakeBatteryLevel = o.optInt("fakeBatteryLevel", 85).coerceIn(0, 100),
+                fakeBatteryCharging = o.optBoolean("fakeBatteryCharging"),
+                fakeBatteryTemp = o.optInt("fakeBatteryTemp", 30).coerceIn(-20, 80),
+                fakeOperator = o.optBoolean("fakeOperator"),
+                fakeOpMcc = o.optString("fakeOpMcc", "310"),
+                fakeOpMnc = o.optString("fakeOpMnc", "260"),
+                fakeOpName = o.optString("fakeOpName", "T-Mobile"),
+                fakeOpCountry = o.optString("fakeOpCountry", "us"),
+                hideWifiInfo = o.optBoolean("hideWifiInfo"),
+                fakeInstallTime = o.optBoolean("fakeInstallTime"),
+                fakeInstallTs = o.optLong("fakeInstallTs", 0L).coerceAtLeast(0L),
+                fakeTime = o.optBoolean("fakeTime"),
+                fakeTimeOffsetHours = o.optInt("fakeTimeOffsetHours", 0),
+                fakeTimeFreeze = o.optBoolean("fakeTimeFreeze"),
+                disableLogcat = o.optBoolean("disableLogcat"),
+                hideProxyProps = o.optBoolean("hideProxyProps"),
+                disableSentry = o.optBoolean("disableSentry"),
+                disablePlayIntegrity = o.optBoolean("disablePlayIntegrity"),
+                statusBarColor = o.optString("statusBarColor", ""),
+                navBarColor = o.optString("navBarColor", ""),
+                noRelayoutOnRotate = o.optBoolean("noRelayoutOnRotate"),
+                noExtractUi = o.optBoolean("noExtractUi"),
+                muteOnStart = o.optBoolean("muteOnStart"),
+                startVolume = o.optInt("startVolume", -1).coerceIn(-1, 100),
+                disableAudioFocus = o.optBoolean("disableAudioFocus"),
+                welcomeMessage = o.optString("welcomeMessage", ""),
+                exitTimerMinutes = o.optInt("exitTimerMinutes", 0).coerceIn(0, 1440),
+                trustUserCa = o.optBoolean("trustUserCa"),
+                clearWebCookiesOnExit = o.optBoolean("clearWebCookiesOnExit"),
+                disableWebJs = o.optBoolean("disableWebJs"),
+                blockPlayStore = o.optBoolean("blockPlayStore"),
             )
         }.getOrNull()
     }

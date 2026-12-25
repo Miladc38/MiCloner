@@ -138,6 +138,52 @@
         {"en": "Link the clone to a different game account (Supercell ID, Google Play Games, etc.).", "fa": "نسخه را به یک حساب بازی دیگر وصل کنید (Supercell ID، Google Play Games و …)."},
         {"en": "Large games download extra files after the first start; keep Wi-Fi on.", "fa": "بازی‌های بزرگ پس از اولین اجرا فایل‌های اضافه دانلود می‌کنند؛ وای‌فای را روشن نگه دارید."}
       ]
+    },
+    {
+      "id": "stealth",
+      "emoji": "🥷",
+      "title": {"en": "Stealth & anti-fingerprint", "fa": "مخفی‌کاری و ضد ردیابی"},
+      "summary": {"en": "Masks common device, installer, battery and tracker checks inside the clone.", "fa": "بررسی‌های متداول دستگاه، منبع نصب، باتری و ردیاب‌ها را داخل کلون پنهان می‌کند."},
+      "packages": [],
+      "options": {"spoofAndroidId": true, "hideDevOptions": true, "hideVpn": true, "hideMockLocation": true, "spoofInstaller": true, "hideAccessibility": true, "fakeBattery": true, "noAutofill": true, "analyticsOff": true, "disableSentry": true},
+      "tips": [
+        {"en": "Uses Java/dex wrappers only; native checks and server-side Play Integrity are unaffected.", "fa": "فقط روی کد جاوا/Dex اثر دارد؛ بررسی‌های نیتیو و Play Integrity سمت سرور بی‌تغییر می‌مانند."},
+        {"en": "If an app crashes, turn off sensitive options and rebuild.", "fa": "اگر برنامه کرش کرد، گزینه‌های حساس را خاموش کرده و دوباره کلون بگیرید."}
+      ]
+    },
+    {
+      "id": "focus",
+      "emoji": "🔋",
+      "title": {"en": "Focus & battery saver", "fa": "تمرکز و صرفه‌جویی باتری"},
+      "summary": {"en": "Keeps background activity quiet with an automatic 30-minute exit timer.", "fa": "فعالیت پس‌زمینه را مهار می‌کند و پس از ۳۰ دقیقه به‌طور خودکار خارج می‌شود."},
+      "packages": [],
+      "options": {"blockWakeLocks": true, "disableVibration": true, "disableAudioFocus": true, "exitTimerMinutes": 30, "clearNotifsOnExit": true, "noBootStart": true},
+      "tips": [
+        {"en": "Audio continues playing in other apps when this clone opens.", "fa": "با باز کردن این کلون، پخش صدا در سایر برنامه‌ها قطع نمی‌شود."},
+        {"en": "A short warning appears 10 seconds before the exit timer closes the clone.", "fa": "۱۰ ثانیه پیش از بسته شدن خودکار کلون، هشدار کوتاهی نمایش داده می‌شود."}
+      ]
+    },
+    {
+      "id": "banking-safe",
+      "emoji": "🛡️",
+      "title": {"en": "Maximum compatibility (Manifest-only)", "fa": "سازگاری حداکثری (فقط مانیفست)"},
+      "summary": {"en": "Leaves dex and resources untouched so strict apps stay stable.", "fa": "فایل‌های Dex و منابع را دست‌نخورده می‌گذارد تا برنامه‌های حساس پایدار بمانند."},
+      "packages": [],
+      "options": {"manifestOnly": true, "keepDataOnUninstall": true, "noRelayoutOnRotate": true},
+      "tips": [
+        {"en": "Recommended first step when an app rejects deep rewriting or crashes on start.", "fa": "بهترین گزینهٔ شروع وقتی برنامه‌ای در برابر بازنویسی عمیق مقاومت می‌کند یا کرش می‌کند."}
+      ]
+    },
+    {
+      "id": "inspect",
+      "emoji": "🔍",
+      "title": {"en": "Network & inspection", "fa": "شبکه و بررسی"},
+      "summary": {"en": "Trusts user CA certs, clears WebView cookies on exit, and blocks store redirects.", "fa": "به گواهی کاربر اعتماد می‌کند، کوکی WebView را پاک می‌کند و ریدایرکت فروشگاه را می‌بندد."},
+      "packages": [],
+      "options": {"trustUserCa": true, "clearWebCookiesOnExit": true, "blockPlayStore": true},
+      "tips": [
+        {"en": "Works with HTTP Toolkit / Charles / mitmproxy (does not bypass custom SSL pinning).", "fa": "برای HTTP Toolkit / Charles / mitmproxy مناسب است (SSL Pinning اختصاصی را دور نمی‌زند)."}
+      ]
     }
   ]
 }

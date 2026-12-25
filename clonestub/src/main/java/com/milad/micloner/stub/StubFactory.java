@@ -62,7 +62,11 @@ public class StubFactory extends AppComponentFactory {
     @Override
     public ClassLoader instantiateClassLoader(ClassLoader cl, ApplicationInfo aInfo) {
         sInfo = aInfo;
-        if (aInfo != null) { StubConfig.dataDir = aInfo.dataDir; StubConfig.apkPath = aInfo.sourceDir; }
+        if (aInfo != null) {
+            StubConfig.dataDir = aInfo.dataDir;
+            StubConfig.apkPath = aInfo.sourceDir;
+            forwardRtPaths(aInfo.dataDir, aInfo.sourceDir);
+        }
         // v1.7.1: record crashes from the earliest point (a failure while the app's own factory or class loader starts)
         if (!isDataProcess() && !isIsolated()) CrashRecorder.install(aInfo, ignoreCrashes(cl));
         if (!isDataProcess()) IdentityApplier.apply(cl, aInfo);
@@ -73,7 +77,7 @@ public class StubFactory extends AppComponentFactory {
         }
         // v1.7.0 loader-mode clones: runtime name redirect before any app code runs
         if (!isDataProcess() && !isIsolated()) LoaderBridge.maybeInstall(cl, aInfo);
-        // v1.8.0 "Bypass signature check": install the spoof here, the earliest point, before any app code runs.
+        // v1.8.0 "Bypass signature check" + v2.8.0 install time / installer spoof: install before any app code runs.
         if (!isDataProcess() && !isIsolated()) maybeBypassSig(cl, aInfo);
         AppComponentFactory d = delegate(cl);
         return d != null ? d.instantiateClassLoader(cl, aInfo) : super.instantiateClassLoader(cl, aInfo);
@@ -92,8 +96,13 @@ public class StubFactory extends AppComponentFactory {
         StubConfig cfg = StubConfig.get(cl);
         if (!isolated) try { StubUi.applyTimeZone(cfg); } catch (Throwable ignored) { }
         if (!isolated) try { StubUi.applyNetworkProps(cfg); } catch (Throwable ignored) { }
-        // v1.8.0 backup install point (the classloader path already installed it; install() is idempotent).
-        if (!isolated && cfg.bypassSig) try { SigKill.install(sInfo != null ? sInfo.packageName : null, cfg.origSig); } catch (Throwable ignored) { }
+        // v1.8.0 + v2.8.0 backup install point (idempotent).
+        if (!isolated && (cfg.bypassSig || cfg.fakeInstallTimeMs > 0L || cfg.spoofInstallerPkg.length() > 0)) {
+            try {
+                SigKill.installInfo(sInfo != null ? sInfo.packageName : null, cfg.bypassSig ? cfg.origSig : null,
+                        cfg.fakeInstallTimeMs, cfg.spoofInstallerPkg);
+            } catch (Throwable ignored) { }
+        }
         if (!isolated && cfg.incognito) StubUi.incognito(sInfo, Application.getProcessName());
         else if (!isolated && cfg.clearCache) StubUi.clearCache(sInfo, Application.getProcessName());
         AppComponentFactory d = delegate(cl);
@@ -137,13 +146,21 @@ public class StubFactory extends AppComponentFactory {
         return d != null ? d.instantiateProvider(cl, className) : super.instantiateProvider(cl, className);
     }
 
-    /** v1.8.0 install the signature spoof (self package only) before any app code runs. Never crashes the app. */
+    private static void forwardRtPaths(String dataDir, String apkPath) {
+        try {
+            Class<?> rt = Class.forName("com.milad.micloner.rt.CloneRt");
+            rt.getField("dataDir").set(null, dataDir);
+            rt.getField("apkPath").set(null, apkPath);
+        } catch (Throwable ignored) { }
+    }
+
+    /** v1.8.0 + v2.8.0 install PackageManager spoofs (self package only) before any app code runs. Never crashes the app. */
     private static void maybeBypassSig(ClassLoader cl, ApplicationInfo aInfo) {
         try {
             StubConfig cfg = StubConfig.get(cl);
-            if (!cfg.bypassSig) return;
+            if (!cfg.bypassSig && cfg.fakeInstallTimeMs <= 0L && cfg.spoofInstallerPkg.length() == 0) return;
             String pkg = aInfo != null ? aInfo.packageName : Application.getProcessName();
-            SigKill.install(pkg, cfg.origSig);
+            SigKill.installInfo(pkg, cfg.bypassSig ? cfg.origSig : null, cfg.fakeInstallTimeMs, cfg.spoofInstallerPkg);
         } catch (Throwable t) {
             android.util.Log.w("MiClonerStub", "bypass signature", t);
         }

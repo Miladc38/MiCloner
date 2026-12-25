@@ -49,6 +49,15 @@ data class Recipe(
             "clearNotifsOnExit" to R.string.opt_clear_notifs, "keepScreenOn" to R.string.opt_keep_screen_on, "fullscreen" to R.string.opt_fullscreen,
             "cutout" to R.string.opt_cutout, "dropAbis" to R.string.opt_drop_abis, "incognito" to R.string.opt_incognito,
             "noScreenshots" to R.string.opt_no_screenshots, "privateComponents" to R.string.opt_private_components,
+            "spoofAndroidId" to R.string.opt_spoof_android_id, "hideDevOptions" to R.string.opt_hide_dev_options,
+            "hideVpn" to R.string.opt_hide_vpn, "hideMockLocation" to R.string.opt_hide_mock_location,
+            "spoofInstaller" to R.string.opt_spoof_installer, "hideAccessibility" to R.string.opt_hide_accessibility,
+            "fakeBattery" to R.string.opt_fake_battery, "disableSentry" to R.string.opt_disable_sentry,
+            "blockWakeLocks" to R.string.opt_block_wakelocks, "disableVibration" to R.string.opt_disable_vibration,
+            "disableAudioFocus" to R.string.opt_disable_audio_focus, "exitTimerMinutes" to R.string.opt_exit_timer,
+            "manifestOnly" to R.string.method_manifest_only, "noRelayoutOnRotate" to R.string.opt_no_relayout_rotate,
+            "trustUserCa" to R.string.opt_trust_user_ca, "clearWebCookiesOnExit" to R.string.opt_clear_web_cookies,
+            "blockPlayStore" to R.string.opt_block_play_store,
         )
         private val KEEP_WHEN_FALSE = emptySet<String>()
         private fun batteryRes(v: String) = when (v) { "unrestricted" -> R.string.rcp_battery_unrestricted; "optimized" -> R.string.rcp_battery_optimized; "restricted" -> R.string.rcp_battery_restricted; else -> null }

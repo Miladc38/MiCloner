@@ -110,6 +110,13 @@ data class ManifestTweaks(
     val makeDebuggable: Boolean = false,
     /** <application> android:forceDarkAllowed="true" (API 29+ View-based apps). */
     val forceDark: Boolean = false,
+    // v2.8.0 manifest options
+    /** #10 disable Sentry auto-init / tracing / ANR reporting via manifest meta-data. */
+    val disableSentry: Boolean = false,
+    /** #13 OR orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize onto activities. */
+    val noRelayoutOnRotate: Boolean = false,
+    /** #21 inject network_security_config.xml trusting system + user CA certificates. */
+    val trustUserCa: Boolean = false,
 ) {
     companion object {
         const val LOCKED_CATEGORY = "com.milad.micloner.category.LOCKED"
@@ -204,6 +211,8 @@ data class CloneRequest(
      * native (.so) anti-tamper, or server-side re-checks.
      */
     val bypassRoot: Boolean = false,
+    /** v2.8.0 #11: client-side Play Integrity neuter (ART-verifier-clean; skipped in manifest-only mode). */
+    val disablePlayIntegrity: Boolean = false,
     /**
      * v2.2.0 free bytes where the engine writes (the work dir); checked before the build starts so a full phone gets a
      * clear "needs about X MB" instead of a half-written APK. null = the work dir's usable space; ≤ 0 = unknown (skip).
@@ -230,12 +239,28 @@ class CodePatchSpec(
     val blockWakeLocks: Boolean = false,
     val webViewUserAgent: Boolean = false,
     val fakeLocation: Boolean = false,
+    // v2.8.0 runtime patches
+    val spoofInstaller: Boolean = false,
+    val hideAccessibility: Boolean = false,
+    val fakeBattery: Boolean = false,
+    val fakeOperator: Boolean = false,
+    val hideWifiInfo: Boolean = false,
+    val fakeTime: Boolean = false,
+    val disableLogcat: Boolean = false,
+    val hideProxyProps: Boolean = false,
+    val disableSentry: Boolean = false,
+    val disableAudioFocus: Boolean = false,
+    val disableWebJs: Boolean = false,
+    val blockPlayStore: Boolean = false,
     /** Key-value entries baked into micloner/rt.properties when the runtime dex is added. */
     val rtProps: Map<String, String> = emptyMap(),
 ) {
     val any: Boolean get() = removeAds || allowShots || privateClipboard || spoofAndroidId ||
         hideDevOptions || hideVpn || hideMockLocation || disableVibration || blockWakeLocks ||
-        webViewUserAgent || fakeLocation
+        webViewUserAgent || fakeLocation ||
+        spoofInstaller || hideAccessibility || fakeBattery || fakeOperator || hideWifiInfo ||
+        fakeTime || disableLogcat || hideProxyProps || disableSentry || disableAudioFocus ||
+        disableWebJs || blockPlayStore
 }
 
 enum class CloneStep { PREPARE, PATCH, ICON, WRITE, SIGN, DONE }

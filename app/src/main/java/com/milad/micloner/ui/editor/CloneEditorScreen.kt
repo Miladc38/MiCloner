@@ -784,7 +784,7 @@ private fun EditorBody(
             })
             // ---- v1.7.5 #8: Compatibility | Compatibility & sign-in side by side, under the app lock ----------------
             run {
-                val signinOn = listOf(opts.browserSignIn, opts.bypassSignatureCheck, opts.removePairipLicense, opts.bypassRootDetection, opts.hideDevOptions, opts.hideVpn, opts.hideMockLocation, opts.singleProcess, opts.optionalDeps, opts.ignoreCrashes, opts.localActivities, opts.grantAllPerms, opts.mapsApiKey.isNotBlank()).count { it }
+                val signinOn = listOf(opts.browserSignIn, opts.bypassSignatureCheck, opts.removePairipLicense, opts.bypassRootDetection, opts.disablePlayIntegrity, opts.spoofInstaller, opts.hideDevOptions, opts.hideVpn, opts.hideMockLocation, opts.singleProcess, opts.optionalDeps, opts.ignoreCrashes, opts.localActivities, opts.grantAllPerms, opts.mapsApiKey.isNotBlank()).count { it }
                 val onCompat: (Boolean) -> Unit = { on ->
                     compatName = on
                     if (isNew) pkg = (if (on) compatPkg else null) ?: PackageNames.cloneName(src.packageName, index)
@@ -810,6 +810,25 @@ private fun EditorBody(
                     // v1.9.6 bypass client-side root detection (RootBeer + common isRooted/isJailBroken checks)
                     SwitchRow(stringResource(R.string.root_bypass), stringResource(R.string.root_bypass_desc), opts.bypassRootDetection,
                         { opts = opts.copy(bypassRootDetection = it) })
+                    // v2.8.0 #11 disable client-side Play Integrity
+                    SwitchRow(stringResource(R.string.opt_play_integrity_off), stringResource(R.string.opt_play_integrity_off_desc), opts.disablePlayIntegrity,
+                        { opts = opts.copy(disablePlayIntegrity = it) }, enabled = !opts.manifestOnly)
+                    androidx.compose.animation.AnimatedVisibility(opts.disablePlayIntegrity && !opts.manifestOnly) {
+                        SmallChip(stringResource(R.string.opt_play_integrity_off_warn), warn = true)
+                    }
+                    // v2.8.0 #1 spoof installer source
+                    SwitchRow(stringResource(R.string.opt_spoof_installer), stringResource(R.string.opt_spoof_installer_desc), opts.spoofInstaller,
+                        { opts = opts.copy(spoofInstaller = it) }, enabled = !opts.manifestOnly)
+                    androidx.compose.animation.AnimatedVisibility(opts.spoofInstaller && !opts.manifestOnly) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = opts.installerPkg,
+                            onValueChange = { opts = opts.copy(installerPkg = it.trim().take(120)) },
+                            label = { Text(stringResource(R.string.opt_installer_pkg)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                        )
+                    }
                     // v2.6.2 dex-level stealth checks (no root / no Shizuku; skipped in manifest-only mode)
                     SwitchRow(stringResource(R.string.opt_hide_dev_options), stringResource(R.string.opt_hide_dev_options_desc), opts.hideDevOptions,
                         { opts = opts.copy(hideDevOptions = it) }, enabled = !opts.manifestOnly)

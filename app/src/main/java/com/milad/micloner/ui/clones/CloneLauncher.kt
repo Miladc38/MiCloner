@@ -479,6 +479,7 @@ private fun CloneActionsLayer(
     var keyMissingFor by remember { mutableStateOf<CloneRecord?>(null) }
     var saveApkFor by remember { mutableStateOf<CloneRecord?>(null) }
     var lockFor by remember { mutableStateOf<CloneRecord?>(null) }
+    var rtFor by remember { mutableStateOf<CloneRecord?>(null) }
     var obbFor by remember { mutableStateOf<CloneRecord?>(null) }
     var insightsFor by remember { mutableStateOf<CloneRecord?>(null) }
     var toolsFor by remember { mutableStateOf<CloneRecord?>(null) }
@@ -543,6 +544,7 @@ private fun CloneActionsLayer(
             } },
             insights = { insightsFor = r },
             tools = { toolsFor = r },
+            liveRuntime = { rtFor = r },
             changes = { changesFor = r },
             obb = { obbFor = r },
             linksHere = uiPrefs.getBoolean("links_" + r.clonePackage, false),
@@ -577,6 +579,7 @@ private fun CloneActionsLayer(
         ), onDismiss = { st.actionsFor = null })
     }
     lockFor?.let { r -> CloneLockSheet(r) { lockFor = null } }
+    rtFor?.let { r -> CloneRuntimeSheet(r) { rtFor = null } }
     obbFor?.let { r -> ObbSheet(r) { obbFor = null } }
     insightsFor?.let { r -> CloneInsightsSheet(r, 0) { insightsFor = null } }
     toolsFor?.let { r -> CloneToolsSheet(r) { toolsFor = null } }

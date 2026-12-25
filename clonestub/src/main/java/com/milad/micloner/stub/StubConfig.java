@@ -72,6 +72,19 @@ public final class StubConfig {
     // v2.5.2 options (#18 allow screen to sleep, #22 per-clone Java timezone)
     public final boolean uiAllowScreenSleep;
     public final String timeZone;
+    // v2.8.0 options (#1 installer, #6 install time, #12 bar colors, #14 no extract UI, #15 audio, #16 welcome, #17 exit timer, #24 webview cookies)
+    public final long fakeInstallTimeMs;
+    public final String spoofInstallerPkg;
+    public final boolean hasStatusBarColor;
+    public final int statusBarColor;
+    public final boolean hasNavBarColor;
+    public final int navBarColor;
+    public final boolean noExtractUi;
+    public final boolean muteOnStart;
+    public final int startVolume; // -1 = keep, 0..100 = percent
+    public final String welcomeMessage;
+    public final int exitTimerMinutes; // 0 = off
+    public final boolean clearWebCookiesOnExit;
 
     private StubConfig(Properties p) {
         hostPackage = p.getProperty("hostPackage", "com.milad.micloner");
@@ -139,11 +152,47 @@ public final class StubConfig {
         uiAllowScreenSleep = "1".equals(p.getProperty("ui.allowScreenSleep")) && !uiKeepScreenOn;
         String rawTz = p.getProperty("ui.timeZone", "").trim();
         timeZone = isValidTimeZoneId(rawTz) ? rawTz : "";
+        long it = 0L;
+        try { it = Long.parseLong(p.getProperty("install.time", "0").trim()); } catch (NumberFormatException ignored) { }
+        fakeInstallTimeMs = Math.max(0L, it);
+        spoofInstallerPkg = p.getProperty("installer.pkg", "").trim();
+        Integer sb = parseArgb(p.getProperty("ui.statusBarColor", ""));
+        hasStatusBarColor = sb != null;
+        statusBarColor = sb != null ? sb.intValue() : 0;
+        Integer nb = parseArgb(p.getProperty("ui.navBarColor", ""));
+        hasNavBarColor = nb != null;
+        navBarColor = nb != null ? nb.intValue() : 0;
+        noExtractUi = "1".equals(p.getProperty("ui.noExtractUi"));
+        muteOnStart = "1".equals(p.getProperty("audio.muteOnStart"));
+        int sv = -1;
+        try {
+            String svs = p.getProperty("audio.startVolume", "").trim();
+            if (svs.length() > 0) sv = Math.max(-1, Math.min(100, Integer.parseInt(svs)));
+        } catch (NumberFormatException ignored) { }
+        startVolume = muteOnStart ? 0 : sv;
+        welcomeMessage = p.getProperty("start.welcomeMessage", "").trim();
+        int et = 0;
+        try { et = Integer.parseInt(p.getProperty("run.exitTimerMin", "0").trim()); } catch (NumberFormatException ignored) { }
+        exitTimerMinutes = Math.max(0, Math.min(1440, et));
+        clearWebCookiesOnExit = "1".equals(p.getProperty("run.clearWebCookiesOnExit"));
         raw = p;
     }
 
+    private static Integer parseArgb(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        if (t.length() == 0) return null;
+        try {
+            if (t.startsWith("#")) t = t.substring(1);
+            if (t.length() == 6) return (int) (0xFF000000L | Long.parseLong(t, 16));
+            if (t.length() == 8) return (int) Long.parseLong(t, 16);
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
     public boolean anyUi() {
-        return uiSecure || uiKeepScreenOn || uiFullscreen || locale.length() > 0 || uiMaxBrightness || uiForceDark || fontScale > 0f;
+        return uiSecure || uiKeepScreenOn || uiFullscreen || locale.length() > 0 || uiMaxBrightness || uiForceDark || fontScale > 0f
+            || hasStatusBarColor || hasNavBarColor;
     }
 
     /** In-clone lock is on (a calculator disguise also re-locks through it). */
@@ -155,7 +204,8 @@ public final class StubConfig {
     /** Any v1.5.0+ runtime option that needs the lifecycle callbacks. */
     public boolean anyRuntime() {
         return uiAllowShots || uiAllowScreenSleep || uiHideRecents || exitOnScreenOff || clearNotifsOnExit || noAutofill || lockEnabled()
-                || clearCacheOnExit || askBatteryUnrestricted;
+                || clearCacheOnExit || askBatteryUnrestricted
+                || noExtractUi || muteOnStart || startVolume >= 0 || welcomeMessage.length() > 0 || exitTimerMinutes > 0 || clearWebCookiesOnExit;
     }
 
     private static volatile StubConfig cached;

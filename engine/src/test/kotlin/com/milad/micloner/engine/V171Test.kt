@@ -206,6 +206,7 @@ class CloneIndependenceTest {
     private val allowed = listOf(
         "\"com.milad.micloner.category.LOCKED\"",
         "\"com.milad.micloner.loader.Redirect\"",
+        "\"com.milad.micloner.rt.CloneRt\"",
         "\"com.milad.micloner.stub.\"",
         "p.getProperty(\"hostPackage\", \"com.milad.micloner\")",
     )

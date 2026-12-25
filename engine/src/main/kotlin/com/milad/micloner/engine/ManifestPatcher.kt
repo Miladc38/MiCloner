@@ -35,7 +35,7 @@ class ManifestPatcher(
      * research/06); the package name and the icon go into the table through [ArscPatcher] in [CloneEngine].
      * [iconResId] = id of the icon entry already planned in the table, or 0.
      */
-    fun patch(module: ApkModule, isBase: Boolean, request: CloneRequest, report: PatchReport, iconResId: Int = 0) {
+    fun patch(module: ApkModule, isBase: Boolean, request: CloneRequest, report: PatchReport, iconResId: Int = 0, networkSecurityResId: Int = 0) {
         val manifest = module.androidManifest
             ?: throw CloneException(CloneException.Kind.PARSE, "APK has no AndroidManifest.xml")
 
@@ -48,7 +48,7 @@ class ManifestPatcher(
         removeIdentityConflicts(manifest, request.sharedUserMode)
         coupled?.let { renameDerivedNames(manifest, it, report) }
         if (request.tweaks.linkMode != ManifestTweaks.LINKS_KEEP) stripLinks(manifest, request.tweaks.linkMode, report)
-        CloneOptionsPatcher.apply(manifest, request.tweaks, isBase, report)
+        CloneOptionsPatcher.apply(manifest, request.tweaks, isBase, report, networkSecurityResId)
         if (isBase && removePairipTier1) {
             val n = PairipRemoval.removeTier1(manifest, report)
             report.pairip = if (n > 0) "removed $n manifest entr${if (n == 1) "y" else "ies"}" else "nothing to remove"

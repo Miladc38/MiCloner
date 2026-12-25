@@ -83,6 +83,19 @@ object DexPatcher {
         val blockWakeLocks: Boolean = false,
         val webViewUserAgent: Boolean = false,
         val fakeLocation: Boolean = false,
+        // v2.8.0 runtime patches
+        val spoofInstaller: Boolean = false,
+        val hideAccessibility: Boolean = false,
+        val fakeBattery: Boolean = false,
+        val fakeOperator: Boolean = false,
+        val hideWifiInfo: Boolean = false,
+        val fakeTime: Boolean = false,
+        val disableLogcat: Boolean = false,
+        val hideProxyProps: Boolean = false,
+        val disableSentry: Boolean = false,
+        val disableAudioFocus: Boolean = false,
+        val disableWebJs: Boolean = false,
+        val blockPlayStore: Boolean = false,
     ) {
         fun toJson(): String = Json.write(LinkedHashMap<String, Any>().apply {
             put("removeAds", removeAds); put("allowShots", allowShots)
@@ -98,6 +111,18 @@ object DexPatcher {
             if (blockWakeLocks) put("noWl", true)
             if (webViewUserAgent) put("webUa", true)
             if (fakeLocation) put("fakeLoc", true)
+            if (spoofInstaller) put("spInst", true)
+            if (hideAccessibility) put("hideAcc", true)
+            if (fakeBattery) put("fakeBat", true)
+            if (fakeOperator) put("fakeOp", true)
+            if (hideWifiInfo) put("hideWifi", true)
+            if (fakeTime) put("fakeTime", true)
+            if (disableLogcat) put("noLog", true)
+            if (hideProxyProps) put("hidePrx", true)
+            if (disableSentry) put("noSentry", true)
+            if (disableAudioFocus) put("noFocus", true)
+            if (disableWebJs) put("noJs", true)
+            if (blockPlayStore) put("noPlay", true)
         })
         companion object {
             fun fromJson(s: String): Plan {
@@ -121,12 +146,27 @@ object DexPatcher {
                     blockWakeLocks = Json.bool(o, "noWl", false),
                     webViewUserAgent = Json.bool(o, "webUa", false),
                     fakeLocation = Json.bool(o, "fakeLoc", false),
+                    spoofInstaller = Json.bool(o, "spInst", false),
+                    hideAccessibility = Json.bool(o, "hideAcc", false),
+                    fakeBattery = Json.bool(o, "fakeBat", false),
+                    fakeOperator = Json.bool(o, "fakeOp", false),
+                    hideWifiInfo = Json.bool(o, "hideWifi", false),
+                    fakeTime = Json.bool(o, "fakeTime", false),
+                    disableLogcat = Json.bool(o, "noLog", false),
+                    hideProxyProps = Json.bool(o, "hidePrx", false),
+                    disableSentry = Json.bool(o, "noSentry", false),
+                    disableAudioFocus = Json.bool(o, "noFocus", false),
+                    disableWebJs = Json.bool(o, "noJs", false),
+                    blockPlayStore = Json.bool(o, "noPlay", false),
                 )
             }
         }
         val any get() = removeAds || allowShots || privateClipboard || spoofAndroidId ||
             hideDevOptions || hideVpn || hideMockLocation || disableVibration || blockWakeLocks ||
-            webViewUserAgent || fakeLocation
+            webViewUserAgent || fakeLocation ||
+            spoofInstaller || hideAccessibility || fakeBattery || fakeOperator || hideWifiInfo ||
+            fakeTime || disableLogcat || hideProxyProps || disableSentry || disableAudioFocus ||
+            disableWebJs || blockPlayStore
     }
 
     const val K_SURFACE = 1
@@ -183,6 +223,18 @@ object DexPatcher {
         blockWakeLocks: Boolean = false,
         webViewUserAgent: Boolean = false,
         fakeLocation: Boolean = false,
+        spoofInstaller: Boolean = false,
+        hideAccessibility: Boolean = false,
+        fakeBattery: Boolean = false,
+        fakeOperator: Boolean = false,
+        hideWifiInfo: Boolean = false,
+        fakeTime: Boolean = false,
+        disableLogcat: Boolean = false,
+        hideProxyProps: Boolean = false,
+        disableSentry: Boolean = false,
+        disableAudioFocus: Boolean = false,
+        disableWebJs: Boolean = false,
+        blockPlayStore: Boolean = false,
     ): Plan {
         val supers = HashMap<String, String?>()
         val classes = HashMap<String, ClassDef>()
@@ -248,6 +300,18 @@ object DexPatcher {
             blockWakeLocks = blockWakeLocks,
             webViewUserAgent = webViewUserAgent,
             fakeLocation = fakeLocation,
+            spoofInstaller = spoofInstaller,
+            hideAccessibility = hideAccessibility,
+            fakeBattery = fakeBattery,
+            fakeOperator = fakeOperator,
+            hideWifiInfo = hideWifiInfo,
+            fakeTime = fakeTime,
+            disableLogcat = disableLogcat,
+            hideProxyProps = hideProxyProps,
+            disableSentry = disableSentry,
+            disableAudioFocus = disableAudioFocus,
+            disableWebJs = disableWebJs,
+            blockPlayStore = blockPlayStore,
         )
     }
 
@@ -482,10 +546,112 @@ object DexPatcher {
         Redirect("Landroid/location/LocationManager;", 0, "getLastKnownLocation", "(Ljava/lang/String;)Landroid/location/Location;", "lmGetLastKnownLocation", "(Landroid/location/LocationManager;Ljava/lang/String;)Landroid/location/Location;", "rt"),
     )
 
+    // v2.8.0 redirect tables
+    private val INSTALLER_REDIRECTS = listOf(
+        Redirect("Landroid/content/pm/PackageManager;", 0, "getInstallerPackageName", "(Ljava/lang/String;)Ljava/lang/String;", "pmGetInstallerPackageName", "(Landroid/content/pm/PackageManager;Ljava/lang/String;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/content/pm/PackageManager;", 0, "getInstallSourceInfo", "(Ljava/lang/String;)Landroid/content/pm/InstallSourceInfo;", "pmGetInstallSourceInfo", "(Landroid/content/pm/PackageManager;Ljava/lang/String;)Landroid/content/pm/InstallSourceInfo;", "rt"),
+    )
+
+    private val ACCESSIBILITY_REDIRECTS = listOf(
+        Redirect("Landroid/view/accessibility/AccessibilityManager;", 0, "isEnabled", "()Z", "accIsEnabled", "(Landroid/view/accessibility/AccessibilityManager;)Z", "rt"),
+        Redirect("Landroid/view/accessibility/AccessibilityManager;", 0, "isTouchExplorationEnabled", "()Z", "accIsTouchExplorationEnabled", "(Landroid/view/accessibility/AccessibilityManager;)Z", "rt"),
+        Redirect("Landroid/view/accessibility/AccessibilityManager;", 0, "getEnabledAccessibilityServiceList", "(I)Ljava/util/List;", "accGetEnabledList", "(Landroid/view/accessibility/AccessibilityManager;I)Ljava/util/List;", "rt"),
+        Redirect("Landroid/view/accessibility/AccessibilityManager;", 0, "getInstalledAccessibilityServiceList", "()Ljava/util/List;", "accGetInstalledList", "(Landroid/view/accessibility/AccessibilityManager;)Ljava/util/List;", "rt"),
+    )
+
+    private val BATTERY_REDIRECTS = listOf(
+        Redirect("Landroid/os/BatteryManager;", 0, "getIntProperty", "(I)I", "batGetIntProperty", "(Landroid/os/BatteryManager;I)I", "rt"),
+        Redirect("Landroid/os/BatteryManager;", 0, "isCharging", "()Z", "batIsCharging", "(Landroid/os/BatteryManager;)Z", "rt"),
+        Redirect("Landroid/content/Intent;", 0, "getIntExtra", "(Ljava/lang/String;I)I", "intentGetIntExtra", "(Landroid/content/Intent;Ljava/lang/String;I)I", "rt"),
+    )
+
+    private val OPERATOR_REDIRECTS = listOf(
+        Redirect("Landroid/telephony/TelephonyManager;", 0, "getSimOperator", "()Ljava/lang/String;", "telGetSimOperator", "(Landroid/telephony/TelephonyManager;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/telephony/TelephonyManager;", 0, "getNetworkOperator", "()Ljava/lang/String;", "telGetNetworkOperator", "(Landroid/telephony/TelephonyManager;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/telephony/TelephonyManager;", 0, "getSimOperatorName", "()Ljava/lang/String;", "telGetSimOperatorName", "(Landroid/telephony/TelephonyManager;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/telephony/TelephonyManager;", 0, "getNetworkOperatorName", "()Ljava/lang/String;", "telGetNetworkOperatorName", "(Landroid/telephony/TelephonyManager;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/telephony/TelephonyManager;", 0, "getSimCountryIso", "()Ljava/lang/String;", "telGetSimCountryIso", "(Landroid/telephony/TelephonyManager;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/telephony/TelephonyManager;", 0, "getNetworkCountryIso", "()Ljava/lang/String;", "telGetNetworkCountryIso", "(Landroid/telephony/TelephonyManager;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/telephony/TelephonyManager;", 0, "getSimState", "()I", "telGetSimState", "(Landroid/telephony/TelephonyManager;)I", "rt"),
+    )
+
+    private val WIFI_REDIRECTS = listOf(
+        Redirect("Landroid/net/wifi/WifiInfo;", 0, "getSSID", "()Ljava/lang/String;", "wifiGetSSID", "(Landroid/net/wifi/WifiInfo;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/net/wifi/WifiInfo;", 0, "getBSSID", "()Ljava/lang/String;", "wifiGetBSSID", "(Landroid/net/wifi/WifiInfo;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/net/wifi/WifiInfo;", 0, "getMacAddress", "()Ljava/lang/String;", "wifiGetMacAddress", "(Landroid/net/wifi/WifiInfo;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/net/wifi/WifiInfo;", 0, "getNetworkId", "()I", "wifiGetNetworkId", "(Landroid/net/wifi/WifiInfo;)I", "rt"),
+        Redirect("Landroid/net/wifi/WifiManager;", 0, "getScanResults", "()Ljava/util/List;", "wifiGetScanResults", "(Landroid/net/wifi/WifiManager;)Ljava/util/List;", "rt"),
+        Redirect("Landroid/net/wifi/WifiManager;", 0, "getConfiguredNetworks", "()Ljava/util/List;", "wifiGetConfiguredNetworks", "(Landroid/net/wifi/WifiManager;)Ljava/util/List;", "rt"),
+    )
+
+    private val TIME_REDIRECTS = listOf(
+        Redirect("Ljava/lang/System;", 0, "currentTimeMillis", "()J", "timeNow", "()J", "rt"),
+        Redirect("Ljava/util/Calendar;", 0, "getInstance", "()Ljava/util/Calendar;", "calNow", "()Ljava/util/Calendar;", "rt"),
+        Redirect("Ljava/util/Calendar;", 0, "getInstance", "(Ljava/util/TimeZone;)Ljava/util/Calendar;", "calNow", "(Ljava/util/TimeZone;)Ljava/util/Calendar;", "rt"),
+        Redirect("Ljava/util/Calendar;", 0, "getInstance", "(Ljava/util/Locale;)Ljava/util/Calendar;", "calNow", "(Ljava/util/Locale;)Ljava/util/Calendar;", "rt"),
+        Redirect("Ljava/util/Calendar;", 0, "getInstance", "(Ljava/util/TimeZone;Ljava/util/Locale;)Ljava/util/Calendar;", "calNow", "(Ljava/util/TimeZone;Ljava/util/Locale;)Ljava/util/Calendar;", "rt"),
+    )
+
+    private val LOGCAT_REDIRECTS = listOf(
+        Redirect("Landroid/util/Log;", 0, "v", "(Ljava/lang/String;Ljava/lang/String;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "v", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "d", "(Ljava/lang/String;Ljava/lang/String;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "d", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "i", "(Ljava/lang/String;Ljava/lang/String;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "i", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "w", "(Ljava/lang/String;Ljava/lang/String;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "w", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "w", "(Ljava/lang/String;Ljava/lang/Throwable;)I", "logZero", "(Ljava/lang/String;Ljava/lang/Throwable;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "e", "(Ljava/lang/String;Ljava/lang/String;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "e", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "wtf", "(Ljava/lang/String;Ljava/lang/String;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "wtf", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "logZero", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "println", "(ILjava/lang/String;Ljava/lang/String;)I", "logPrintlnZero", "(ILjava/lang/String;Ljava/lang/String;)I", "rt"),
+        Redirect("Landroid/util/Log;", 0, "isLoggable", "(Ljava/lang/String;I)Z", "logIsLoggable", "(Ljava/lang/String;I)Z", "rt"),
+    )
+
+    private val PROXY_PROPS_REDIRECTS = listOf(
+        Redirect("Ljava/lang/System;", 0, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", "sysGetProperty", "(Ljava/lang/String;)Ljava/lang/String;", "rt"),
+        Redirect("Ljava/lang/System;", 0, "getProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", "sysGetProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", "rt"),
+    )
+
+    private val SENTRY_REDIRECTS = listOf(
+        Redirect("Lio/sentry/Sentry;", 0, "init", "()V", "sentryNoop", "()V", "rt"),
+        Redirect("Lio/sentry/Sentry;", 0, "init", "(Ljava/lang/String;)V", "sentryNoop", "(Ljava/lang/Object;)V", "rt"),
+        Redirect("Lio/sentry/Sentry;", 0, "init", "(Lio/sentry/Sentry\$OptionsConfiguration;)V", "sentryNoop", "(Ljava/lang/Object;)V", "rt"),
+        Redirect("Lio/sentry/Sentry;", 0, "init", "(Lio/sentry/Sentry\$OptionsConfiguration;Z)V", "sentryNoop", "(Ljava/lang/Object;Z)V", "rt"),
+        Redirect("Lio/sentry/Sentry;", 0, "init", "(Lio/sentry/SentryOptions;)V", "sentryNoop", "(Ljava/lang/Object;)V", "rt"),
+        Redirect("Lio/sentry/Sentry;", 0, "isEnabled", "()Z", "sentryIsEnabled", "()Z", "rt"),
+        Redirect("Lio/sentry/android/core/SentryAndroid;", 0, "init", "(Landroid/content/Context;)V", "sentryNoop", "(Ljava/lang/Object;)V", "rt"),
+        Redirect("Lio/sentry/android/core/SentryAndroid;", 0, "init", "(Landroid/content/Context;Lio/sentry/ILogger;)V", "sentryNoop", "(Ljava/lang/Object;Ljava/lang/Object;)V", "rt"),
+        Redirect("Lio/sentry/android/core/SentryAndroid;", 0, "init", "(Landroid/content/Context;Lio/sentry/Sentry\$OptionsConfiguration;)V", "sentryNoop", "(Ljava/lang/Object;Ljava/lang/Object;)V", "rt"),
+        Redirect("Lio/sentry/android/core/SentryAndroid;", 0, "init", "(Landroid/content/Context;Lio/sentry/ILogger;Lio/sentry/Sentry\$OptionsConfiguration;)V", "sentryNoop", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V", "rt"),
+    )
+
+    private val AUDIO_FOCUS_REDIRECTS = listOf(
+        Redirect("Landroid/media/AudioManager;", 0, "requestAudioFocus", "(Landroid/media/AudioManager\$OnAudioFocusChangeListener;II)I", "amRequestFocus", "(Landroid/media/AudioManager;Landroid/media/AudioManager\$OnAudioFocusChangeListener;II)I", "rt"),
+        Redirect("Landroid/media/AudioManager;", 0, "requestAudioFocus", "(Landroid/media/AudioFocusRequest;)I", "amRequestFocus", "(Landroid/media/AudioManager;Landroid/media/AudioFocusRequest;)I", "rt"),
+        Redirect("Landroid/media/AudioManager;", 0, "abandonAudioFocus", "(Landroid/media/AudioManager\$OnAudioFocusChangeListener;)I", "amAbandonFocus", "(Landroid/media/AudioManager;Landroid/media/AudioManager\$OnAudioFocusChangeListener;)I", "rt"),
+        Redirect("Landroid/media/AudioManager;", 0, "abandonAudioFocusRequest", "(Landroid/media/AudioFocusRequest;)I", "amAbandonFocusRequest", "(Landroid/media/AudioManager;Landroid/media/AudioFocusRequest;)I", "rt"),
+    )
+
+    private val WEBVIEW_JS_REDIRECTS = listOf(
+        Redirect("Landroid/webkit/WebSettings;", 0, "setJavaScriptEnabled", "(Z)V", "webSetJsEnabled", "(Landroid/webkit/WebSettings;Z)V", "rt"),
+    )
+
+    private val PLAY_STORE_REDIRECTS = listOf(
+        Redirect(null, K_ACTIVITY, "startActivity", "(Landroid/content/Intent;)V", "actStartActivity", "(Landroid/app/Activity;Landroid/content/Intent;)V", "rt"),
+        Redirect(null, K_ACTIVITY, "startActivity", "(Landroid/content/Intent;Landroid/os/Bundle;)V", "actStartActivity", "(Landroid/app/Activity;Landroid/content/Intent;Landroid/os/Bundle;)V", "rt"),
+        Redirect(null, K_ACTIVITY, "startActivityForResult", "(Landroid/content/Intent;I)V", "actStartActivityForResult", "(Landroid/app/Activity;Landroid/content/Intent;I)V", "rt"),
+        Redirect(null, K_ACTIVITY, "startActivityForResult", "(Landroid/content/Intent;ILandroid/os/Bundle;)V", "actStartActivityForResult", "(Landroid/app/Activity;Landroid/content/Intent;ILandroid/os/Bundle;)V", "rt"),
+        Redirect("Landroid/content/Context;", 0, "startActivity", "(Landroid/content/Intent;)V", "ctxStartActivity", "(Landroid/content/Context;Landroid/content/Intent;)V", "rt"),
+        Redirect("Landroid/content/Context;", 0, "startActivity", "(Landroid/content/Intent;Landroid/os/Bundle;)V", "ctxStartActivity", "(Landroid/content/Context;Landroid/content/Intent;Landroid/os/Bundle;)V", "rt"),
+    )
+
     private fun redirectFor(ref: MethodReference, plan: Plan, adWait: Boolean = false): Redirect? {
         val name = ref.name
         val d = "(" + ref.parameterTypes.joinToString("") + ")" + ref.returnType
-        val lists = ArrayList<Redirect>(56)
+        val lists = ArrayList<Redirect>(96)
         if (plan.allowShots) lists += SECURE_REDIRECTS
         if (plan.removeAds) lists += NET_REDIRECTS
         if (adWait) lists += AD_WAIT_REDIRECTS
@@ -498,6 +664,18 @@ object DexPatcher {
         if (plan.blockWakeLocks) lists += WAKELOCK_REDIRECTS
         if (plan.webViewUserAgent) lists += WEBVIEW_UA_REDIRECTS
         if (plan.fakeLocation) lists += FAKE_LOC_REDIRECTS
+        if (plan.spoofInstaller) lists += INSTALLER_REDIRECTS
+        if (plan.hideAccessibility) lists += ACCESSIBILITY_REDIRECTS
+        if (plan.fakeBattery) lists += BATTERY_REDIRECTS
+        if (plan.fakeOperator) lists += OPERATOR_REDIRECTS
+        if (plan.hideWifiInfo) lists += WIFI_REDIRECTS
+        if (plan.fakeTime) lists += TIME_REDIRECTS
+        if (plan.disableLogcat) lists += LOGCAT_REDIRECTS
+        if (plan.hideProxyProps) lists += PROXY_PROPS_REDIRECTS
+        if (plan.disableSentry) lists += SENTRY_REDIRECTS
+        if (plan.disableAudioFocus) lists += AUDIO_FOCUS_REDIRECTS
+        if (plan.disableWebJs) lists += WEBVIEW_JS_REDIRECTS
+        if (plan.blockPlayStore) lists += PLAY_STORE_REDIRECTS
         for (r in lists) {
             if (r.name != name || r.desc != d) continue
             if (r.owner != null) { if (ref.definingClass == r.owner) return r; continue }

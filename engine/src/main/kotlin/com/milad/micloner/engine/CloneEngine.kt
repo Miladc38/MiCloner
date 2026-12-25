@@ -236,6 +236,18 @@ class CloneEngine(private val key: SigningKey) {
                     blockWakeLocks = cp.blockWakeLocks,
                     webViewUserAgent = cp.webViewUserAgent,
                     fakeLocation = cp.fakeLocation,
+                    spoofInstaller = cp.spoofInstaller,
+                    hideAccessibility = cp.hideAccessibility,
+                    fakeBattery = cp.fakeBattery,
+                    fakeOperator = cp.fakeOperator,
+                    hideWifiInfo = cp.hideWifiInfo,
+                    fakeTime = cp.fakeTime,
+                    disableLogcat = cp.disableLogcat,
+                    hideProxyProps = cp.hideProxyProps,
+                    disableSentry = cp.disableSentry,
+                    disableAudioFocus = cp.disableAudioFocus,
+                    disableWebJs = cp.disableWebJs,
+                    blockPlayStore = cp.blockPlayStore,
                 )
                 report.adNetworksFound.putAll(cpPlan.found)
                 if (waitIds.isNotEmpty()) log += "ad-wait texts: " + waitIds.entries.take(6).joinToString { "0x" + Integer.toHexString(it.key) + " \"" + it.value.take(60) + "\"" }
@@ -286,7 +298,7 @@ class CloneEngine(private val key: SigningKey) {
                 try {
                     val siblings = declaredPerms.filterIndexed { k, _ -> k != i }.flatten().toSet() - declaredPerms[i]
                     val mp = ManifestPatcher(pkg, newPkg, plan.dexAuthorities, baseArsc, plan.modernFileProvider, plan.coupled, siblings, pairipTier1)
-                    mp.patch(module, isBase, req, report, iconId)
+                    mp.patch(module, isBase, req, report, iconId, if (isBase) plan.nscResId else 0)
                     if (isBase && req.loaderMode) {
                         module.removeInputSource(LoaderProps.ASSET)
                         module.add(ByteInputSource(req.loaderDex!!, LoaderProps.ASSET))
@@ -340,6 +352,15 @@ class CloneEngine(private val key: SigningKey) {
                         out = addIcon(arsc, request.icon!!, plan, module)
                         report.iconResId = plan.iconResId
                         log += "icon entry 0x${Integer.toHexString(plan.iconResId)} (${plan.iconType}) above every split's ids"
+                    }
+                    if (isBase && plan.nscResId != 0) {
+                        val nscXml = NetworkSecurityConfigXml.build(!request.tweaks.blockCleartext)
+                        module.removeInputSource(NetworkSecurityConfigXml.FILE_PATH)
+                        module.add(ByteInputSource(nscXml, NetworkSecurityConfigXml.FILE_PATH).apply { method = java.util.zip.ZipEntry.STORED })
+                        val (o2, nid) = ArscPatcher.addFileEntry(out, "xml", NetworkSecurityConfigXml.ENTRY_NAME, plan.nscIndex, listOf(ArscPatcher.FileVariant(0, NetworkSecurityConfigXml.FILE_PATH)))
+                        if (nid != plan.nscResId) throw CloneException(CloneException.Kind.PATCH, "nsc id mismatch ${Integer.toHexString(nid)}")
+                        out = o2
+                        log += "network_security_config entry 0x${Integer.toHexString(plan.nscResId)} added (trust user CA, cleartext=${!request.tweaks.blockCleartext})"
                     }
                     replaceSource(module, TableBlock.FILE_NAME, out, java.util.zip.ZipEntry.STORED)
                     log += "${src.name}: resources.arsc kept byte-exact, package name patched in $renamed package(s)"
@@ -478,13 +499,14 @@ class CloneEngine(private val key: SigningKey) {
                         // v2.6.2: standalone runtime config for CloneRt (id.android, hide.devOptions, hide.mockLocation, net.userAgent)
                         val rtPropsPath = "micloner/rt.properties"
                         if (module.zipEntryMap.contains(rtPropsPath)) module.removeInputSource(rtPropsPath)
-                        if (need && cp.rtProps.isNotEmpty()) {
+                        if (need && (cp.rtProps.isNotEmpty() || newPkg.isNotEmpty())) {
                             val p = java.util.Properties()
+                            p.setProperty("self.pkg", newPkg)
                             for ((k, v) in cp.rtProps) p.setProperty(k, v)
                             val bos = java.io.ByteArrayOutputStream()
                             p.store(bos, "micloner-rt")
                             module.add(ByteInputSource(bos.toByteArray(), rtPropsPath))
-                            log += "runtime config written (${cp.rtProps.keys.sorted().joinToString()})"
+                            log += "runtime config written (${(cp.rtProps.keys + "self.pkg").sorted().joinToString()})"
                         }
                     }
                 }
@@ -537,6 +559,33 @@ class CloneEngine(private val key: SigningKey) {
                     }
                     if (report.rootChecksNeutered > 0 && report.rootBypass == "off")
                         report.rootBypass = "neutralised ${report.rootChecksNeutered} root-check method(s)"
+                }
+
+                // v2.8.0 #11: client-side Play Integrity neuter (ART-verifier-clean; skipped in manifest-only mode).
+                if (request.disablePlayIntegrity && !request.manifestOnly) {
+                    val hasTasks = PlayIntegrityNeuter.hasTasks(
+                        dexNames(module).mapNotNull { runCatching { readSource(module, it) }.getOrNull() }
+                    )
+                    if (hasTasks) {
+                        var piCount = 0
+                        for (name in dexNames(module)) {
+                            val bytes = readSource(module, name)
+                            if (StubInjector.isStubDex(bytes) || DexPatcher.isRtDex(bytes)) continue
+                            if (!PlayIntegrityNeuter.contains(bytes)) continue
+                            val r = try { PlayIntegrityNeuter.neuter(bytes) } catch (t: Throwable) {
+                                log += "WARN ${src.name}/$name: Play Integrity neuter failed, kept unchanged: ${t.javaClass.simpleName}: ${t.message}"; continue
+                            }
+                            if (r.bytes != null) {
+                                val method = module.getInputSource(name)?.method ?: java.util.zip.ZipEntry.DEFLATED
+                                replaceSource(module, name, r.bytes, method)
+                                piCount += r.methods
+                                log += "${src.name}/$name: Play Integrity neutralised (${r.classes} class(es), ${r.methods} method(s))"
+                            }
+                        }
+                        if (piCount > 0) report.options.merge("playIntegrityNeutered", piCount, Int::plus)
+                    } else {
+                        log += "${src.name}: Play Integrity neuter skipped (com.google.android.gms.tasks.Tasks not found)"
+                    }
                 }
 
                 if (isBase && request.identityJson != null && request.dataStub == null) {
@@ -653,6 +702,9 @@ class CloneEngine(private val key: SigningKey) {
         val deepDex: Map<String, Map<String, File>>,
         /** Every provider authority declared by the APKs (original names). */
         val authorities: Set<String> = emptySet(),
+        /** v2.8.0 #21: resource id & entry index for injected network_security_config.xml (0 = none). */
+        val nscResId: Int = 0,
+        val nscIndex: Int = 0,
     )
 
     private suspend fun plan(
@@ -809,7 +861,17 @@ class CloneEngine(private val key: SigningKey) {
                 if (tid > 0) iconId = (pkgId shl 24) or (tid shl 16) or iconIndex
             } else log += "WARN no drawable/mipmap type: icon not changed"
         }
-        return Plan(pkg, newPkg, dexAuth, dexWith, iconId, iconType, iconIndex, modernFp, names, coupled, deepDex, authorities)
+        // v2.8.0 #21: network_security_config.xml entry above every split's xml ids
+        var nscId = 0; var nscIndex = 0
+        if (request.tweaks.trustUserCa && baseArsc != null) {
+            if (runCatching { ArscPatcher.hasType(baseArsc, "xml") }.getOrDefault(false)) {
+                nscIndex = ordered.maxOf { f -> readEntry(f, TableBlock.FILE_NAME)?.let { runCatching { ArscPatcher.specEntryCount(it, "xml") }.getOrDefault(0) } ?: 0 }
+                val pkgId = runCatching { ArscPatcher.packages(baseArsc).firstOrNull { it.first == 0x7f }?.first ?: 0x7f }.getOrDefault(0x7f)
+                val tid = runCatching { typeIdOf(baseArsc, "xml") }.getOrDefault(0)
+                if (tid > 0 && nscIndex < 0xfffe) nscId = (pkgId shl 24) or (tid shl 16) or nscIndex
+            } else log += "WARN no xml resource type: Trust User CA config skipped"
+        }
+        return Plan(pkg, newPkg, dexAuth, dexWith, iconId, iconType, iconIndex, modernFp, names, coupled, deepDex, authorities, nscId, nscIndex)
     }
 
     private fun typeIdOf(arsc: ByteArray, type: String): Int = ArscPatcher.typeId(arsc, type)

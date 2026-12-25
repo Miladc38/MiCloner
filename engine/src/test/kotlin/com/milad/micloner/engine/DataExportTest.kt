@@ -180,7 +180,7 @@ class DataExportTest {
     @Test
     fun stubDexIsSmallAndPresent() {
         assertTrue("stub dex not built: $stubDex", stubDex.isFile)
-        assertTrue("stub dex too big: ${stubDex.length()}", stubDex.length() < 160_000) // v1.5.0: stub carries the in-clone lock, calculator gate and runtime options
+        assertTrue("stub dex too big: ${stubDex.length()}", stubDex.length() < 180_000) // v2.8.0: +bar colors, audio/welcome/exit timer, cookies, rt overlay, install info (~163 KB)
         assertEquals("dex\n", String(stubDex.readBytes().copyOf(4), Charsets.ISO_8859_1))
     }
 

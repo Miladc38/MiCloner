@@ -124,6 +124,7 @@ public final class StubUi implements Application.ActivityLifecycleCallbacks {
                 if (lp.screenBrightness != 1f) { lp.screenBrightness = 1f; w.setAttributes(lp); }
             }
             if (cfg.uiForceDark && Build.VERSION.SDK_INT >= 29) w.getDecorView().setForceDarkAllowed(true);
+            applyBarColors(w);
             if (cfg.uiFullscreen) {
                 hideBars(w);
                 final View decor = w.getDecorView();
@@ -137,6 +138,52 @@ public final class StubUi implements Application.ActivityLifecycleCallbacks {
                 }
             }
         } catch (Throwable t) { log("ui resume", t); }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyBarColors(Window w) {
+        if (!cfg.hasStatusBarColor && !cfg.hasNavBarColor) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 21) {
+                w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+                if (cfg.hasStatusBarColor) {
+                    w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+                    w.setStatusBarColor(cfg.statusBarColor);
+                    setBarAppearance(w, true, isLightColor(cfg.statusBarColor));
+                }
+                if (cfg.hasNavBarColor) {
+                    w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+                    w.setNavigationBarColor(cfg.navBarColor);
+                    setBarAppearance(w, false, isLightColor(cfg.navBarColor));
+                }
+            }
+        } catch (Throwable t) { log("barColors", t); }
+    }
+
+    private static boolean isLightColor(int color) {
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        return (0.299 * r + 0.587 * g + 0.114 * b) > 160.0;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void setBarAppearance(Window w, boolean status, boolean darkIcons) {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController c = w.getInsetsController();
+                if (c != null) {
+                    int bit = status
+                        ? android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        : android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    c.setSystemBarsAppearance(darkIcons ? bit : 0, bit);
+                }
+            } else {
+                int vis = w.getDecorView().getSystemUiVisibility();
+                int bit = status ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+                if (bit != 0) w.getDecorView().setSystemUiVisibility(darkIcons ? (vis | bit) : (vis & ~bit));
+            }
+        } catch (Throwable ignored) { }
     }
 
     @SuppressWarnings("deprecation")

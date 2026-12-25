@@ -48,6 +48,8 @@ public final class SigKill {
     private static volatile boolean installed;
     private static volatile String selfPackage;
     private static volatile Signature[] fakeSigs;
+    private static volatile long fakeInstallTimeMs;
+    private static volatile String spoofInstallerPkg;
 
     private static void log(String m) { try { android.util.Log.i(TAG, m); } catch (Throwable ignored) { } }
     private static void warn(String m, Throwable t) { try { android.util.Log.w(TAG, m, t); } catch (Throwable ignored) { } }
@@ -58,22 +60,34 @@ public final class SigKill {
      * Idempotent and fully guarded.
      */
     public static synchronized void install(String pkg, String origSigB64) {
-        if (installed) return;
+        installInfo(pkg, origSigB64, 0L, null);
+    }
+
+    /**
+     * Extended installer for v2.8.0: signature spoof (optional), fake install/update time (#6), and installer source
+     * spoof (#1) at the {@code IPackageManager} / {@code PackageInfo.CREATOR} boundary.
+     */
+    public static synchronized void installInfo(String pkg, String origSigB64, long installTimeMs, String installerPkg) {
         try {
-            if (pkg == null || pkg.length() == 0 || origSigB64 == null || origSigB64.length() == 0) {
-                log("not installed: no package or original signature");
-                return;
-            }
-            Signature[] sigs = parse(origSigB64);
-            if (sigs == null || sigs.length == 0) { log("not installed: original signature unreadable"); return; }
+            if (pkg == null || pkg.length() == 0) return;
+            boolean wantSig = origSigB64 != null && origSigB64.length() > 0;
+            boolean wantTime = installTimeMs > 0L;
+            boolean wantInst = installerPkg != null && installerPkg.trim().length() > 0;
+            if (!wantSig && !wantTime && !wantInst) return;
             selfPackage = pkg;
-            fakeSigs = sigs;
+            if (wantSig && fakeSigs == null) {
+                Signature[] sigs = parse(origSigB64);
+                if (sigs != null && sigs.length > 0) fakeSigs = sigs;
+            }
+            if (wantTime) fakeInstallTimeMs = installTimeMs;
+            if (wantInst) spoofInstallerPkg = installerPkg.trim();
+            if (installed) return;
             installed = true;
             hookCreator();
             hookPackageManager();
-            log("signature spoof installed for " + pkg + " (" + sigs.length + " cert[s])");
+            log("pm spoof installed for " + pkg + " (sig=" + (fakeSigs != null) + ", time=" + wantTime + ", installer=" + wantInst + ")");
         } catch (Throwable t) {
-            warn("install failed", t);
+            warn("installInfo failed", t);
         }
     }
 
@@ -93,10 +107,15 @@ public final class SigKill {
 
     private static boolean isSelf(String pkg) { return pkg != null && pkg.equals(selfPackage); }
 
-    /** Put the original signature back into a PackageInfo for our own package (both old and new API fields). */
+    /** Put the original signature and/or fake install/update time back into a PackageInfo for our own package. */
     static PackageInfo fix(PackageInfo pi) {
         try {
             if (pi == null || !isSelf(pi.packageName)) return pi;
+            long ft = fakeInstallTimeMs;
+            if (ft > 0L) {
+                pi.firstInstallTime = ft;
+                pi.lastUpdateTime = ft;
+            }
             Signature[] sigs = fakeSigs;
             if (sigs == null || sigs.length == 0) return pi;
             // Legacy GET_SIGNATURES field: only when the caller asked for it (it is otherwise null).
@@ -308,6 +327,29 @@ public final class SigKill {
                         if (spoof != null && spoof.booleanValue()) return Boolean.TRUE;
                     }
                 } catch (Throwable ignored) { }
+            }
+            if ("getInstallerPackageName".equals(name) && args != null && args.length >= 1 && args[0] instanceof String) {
+                String fake = spoofInstallerPkg;
+                if (fake != null && isSelf((String) args[0])) return fake;
+            }
+            if ("getInstallSourceInfo".equals(name) && Build.VERSION.SDK_INT >= 30 && args != null && args.length >= 1 && args[0] instanceof String) {
+                String fake = spoofInstallerPkg;
+                if (fake != null && isSelf((String) args[0])) {
+                    try {
+                        Class<?> cls = Class.forName("android.content.pm.InstallSourceInfo");
+                        for (java.lang.reflect.Constructor<?> c : cls.getDeclaredConstructors()) {
+                            Class<?>[] pt = c.getParameterTypes();
+                            if (pt.length == 4 && pt[0] == String.class && pt[2] == String.class && pt[3] == String.class) {
+                                c.setAccessible(true);
+                                return c.newInstance(fake, null, fake, fake);
+                            }
+                            if (pt.length == 5 && pt[0] == String.class && pt[2] == String.class && pt[3] == String.class && pt[4] == int.class) {
+                                c.setAccessible(true);
+                                return c.newInstance(fake, null, fake, fake, Integer.valueOf(2));
+                            }
+                        }
+                    } catch (Throwable ignored) { }
+                }
             }
             Object result;
             try { result = method.invoke(real, args); }
