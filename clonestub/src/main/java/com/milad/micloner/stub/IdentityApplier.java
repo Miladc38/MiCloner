@@ -53,6 +53,7 @@ public final class IdentityApplier {
             n += set("PRODUCT", Json.str(b, "PRODUCT"));
             n += set("BOARD", Json.str(b, "BOARD"));
             n += set("HARDWARE", Json.str(b, "HARDWARE"));
+            n += set("SERIAL", Json.str(root, "serial"));
             String brand = Json.str(b, "BRAND"), product = Json.str(b, "PRODUCT"), device = Json.str(b, "DEVICE"), inc = Json.str(b, "INCREMENTAL");
             if (brand != null && product != null && device != null && inc != null) {
                 n += set("FINGERPRINT", brand + "/" + product + "/" + device + ":" + release + "/" + id + "/" + inc + ":user/release-keys");

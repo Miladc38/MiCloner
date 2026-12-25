@@ -165,6 +165,17 @@ data class CloneOptions(
     // L. v2.5.2 options (#18 allow screen to sleep, #22 custom Java timezone)
     val allowScreenSleep: Boolean = false,
     val timeZone: String = "",
+    // M. v2.6.2 dex-level runtime options (no root / no Shizuku; all off by default)
+    val privateClipboard: Boolean = false,
+    val spoofAndroidId: Boolean = false,
+    val hideDevOptions: Boolean = false,
+    val hideVpn: Boolean = false,
+    val hideMockLocation: Boolean = false,
+    val disableVibration: Boolean = false,
+    val blockWakeLocks: Boolean = false,
+    val fakeLocation: Boolean = false,
+    val fakeLat: Double = 35.6892,
+    val fakeLng: Double = 51.3890,
 ) {
     fun toJson(): String = JSONObject().apply {
         put("hideIcon", hideIcon); put("pinShortcut", pinShortcut); put("shareMenu", shareMenu); put("textMenu", textMenu)
@@ -190,6 +201,12 @@ data class CloneOptions(
         put("clearCacheOnExit", clearCacheOnExit); put("userAgent", userAgent)
         put("proxyType", proxyType); put("proxyHost", proxyHost); put("proxyPort", proxyPort)
         put("allowScreenSleep", allowScreenSleep); put("timeZone", timeZone)
+        put("privateClipboard", privateClipboard); put("spoofAndroidId", spoofAndroidId)
+        put("hideDevOptions", hideDevOptions); put("hideVpn", hideVpn); put("hideMockLocation", hideMockLocation)
+        put("disableVibration", disableVibration); put("blockWakeLocks", blockWakeLocks)
+        put("fakeLocation", fakeLocation)
+        if (fakeLat.isFinite()) put("fakeLat", fakeLat)
+        if (fakeLng.isFinite()) put("fakeLng", fakeLng)
         minSdk?.let { put("minSdk", it) }; targetSdk?.let { put("targetSdk", it) }; installLocation?.let { put("installLocation", it) }
         largeHeap?.let { put("largeHeap", it) }; supportsRtl?.let { put("supportsRtl", it) }; extractNativeLibs?.let { put("extractNativeLibs", it) }
     }.toString()
@@ -280,8 +297,22 @@ data class CloneOptions(
         }
     }
 
-    /** v1.7.7 dex-level code patches wanted for this clone ("Remove ads" and the code part of "Allow screenshots"). */
-    val wantsCodePatch: Boolean get() = removeAds || (allowScreenshots && !noScreenshots)
+    /** v1.7.7 + v2.6.2 dex-level code patches wanted for this clone. */
+    val wantsCodePatch: Boolean get() = removeAds || (allowScreenshots && !noScreenshots) ||
+        privateClipboard || spoofAndroidId || hideDevOptions || hideVpn || hideMockLocation ||
+        disableVibration || blockWakeLocks || fakeLocation || userAgent.isNotBlank()
+
+    /** v2.6.2 keys for micloner/rt.properties (read by CloneRt inside the clone). */
+    fun rtProps(androidId: String? = null): Map<String, String> = buildMap {
+        if (spoofAndroidId && !androidId.isNullOrBlank()) put("id.android", androidId.trim())
+        if (hideDevOptions) put("hide.devOptions", "1")
+        if (hideMockLocation) put("hide.mockLocation", "1")
+        if (fakeLocation && fakeLat.isFinite() && fakeLng.isFinite() && fakeLat in -90.0..90.0 && fakeLng in -180.0..180.0) {
+            put("loc.lat", String.format(java.util.Locale.US, "%.6f", fakeLat))
+            put("loc.lng", String.format(java.util.Locale.US, "%.6f", fakeLng))
+        }
+        userAgent.replace('\r', ' ').replace('\n', ' ').trim().takeIf { it.isNotEmpty() }?.let { put("net.userAgent", it) }
+    }
 
     /** #38 a PIN or pattern lock is set up for this clone. */
     val lockActive: Boolean get() = (lockType == "pin" && lockPinHash != null) || (lockType == "pattern" && lockPatternHash != null)
@@ -402,6 +433,16 @@ data class CloneOptions(
                 proxyPort = o.optInt("proxyPort", 0).let { if (it in 1..65535) it else 0 },
                 allowScreenSleep = o.optBoolean("allowScreenSleep"),
                 timeZone = o.optString("timeZone", ""),
+                privateClipboard = o.optBoolean("privateClipboard"),
+                spoofAndroidId = o.optBoolean("spoofAndroidId"),
+                hideDevOptions = o.optBoolean("hideDevOptions"),
+                hideVpn = o.optBoolean("hideVpn"),
+                hideMockLocation = o.optBoolean("hideMockLocation"),
+                disableVibration = o.optBoolean("disableVibration"),
+                blockWakeLocks = o.optBoolean("blockWakeLocks"),
+                fakeLocation = o.optBoolean("fakeLocation"),
+                fakeLat = o.optDouble("fakeLat", 35.6892).let { if (it.isFinite() && it in -90.0..90.0) it else 35.6892 },
+                fakeLng = o.optDouble("fakeLng", 51.3890).let { if (it.isFinite() && it in -180.0..180.0) it else 51.3890 },
             )
         }.getOrNull()
     }

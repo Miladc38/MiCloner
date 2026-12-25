@@ -475,9 +475,26 @@ class CloneCoordinator(private val graph: AppGraph) {
             deepRewrite = p.deepRewrite,
             fullDexRewriter = { input, output, map -> DexRewriteService.rewrite(ctx, input, output, map) },
             codePatch = if (!opts.wantsCodePatch) null else com.milad.micloner.core.data.HostIdentity.rtDex(ctx)?.let { rt ->
+                val spoofedAid = if (opts.spoofAndroidId) {
+                    identity?.androidId?.takeIf { it.isNotBlank() }
+                        ?: com.milad.micloner.engine.IdentityGenerator.androidId(
+                            java.security.MessageDigest.getInstance("SHA-256")
+                                .digest("micloner/aid/${p.cloneId ?: p.clonePackage}".toByteArray(Charsets.UTF_8))
+                        )
+                } else null
                 com.milad.micloner.engine.CodePatchSpec(
                     removeAds = opts.removeAds, allowShots = opts.allowScreenshots && !opts.noScreenshots, rtDex = rt,
                     patcher = { input, output, plan -> DexRewriteService.codePatch(ctx, input, output, plan) },
+                    privateClipboard = opts.privateClipboard,
+                    spoofAndroidId = opts.spoofAndroidId,
+                    hideDevOptions = opts.hideDevOptions,
+                    hideVpn = opts.hideVpn,
+                    hideMockLocation = opts.hideMockLocation,
+                    disableVibration = opts.disableVibration,
+                    blockWakeLocks = opts.blockWakeLocks,
+                    webViewUserAgent = opts.userAgent.isNotBlank(),
+                    fakeLocation = opts.fakeLocation,
+                    rtProps = opts.rtProps(spoofedAid),
                 )
             },
             bypassSignature = opts.bypassSignatureCheck,

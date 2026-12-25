@@ -210,8 +210,8 @@ class CloneEngine(private val key: SigningKey) {
             else request.copy(stubProps = request.stubProps + loaderExtra + sigProps)
         }
 
-        // v1.7.7 code patches (research/18): one read-only pass over every dex of the app decides what to patch.
-        val cp = request.codePatch?.takeIf { (it.removeAds || it.allowShots) }
+        // v1.7.7 code patches (research/18) + v2.6.2 privacy/stealth/behavior/battery/WebView UA patches.
+        val cp = request.codePatch?.takeIf { it.any }
         var cpPlan: DexPatcher.Plan? = null
         val cpStats = DexPatcher.Stats()
         if (cp != null) {
@@ -225,7 +225,18 @@ class CloneEngine(private val key: SigningKey) {
                 val waitIds = if (!cp.removeAds) emptyMap() else runCatching {
                     AdGate.adWaitIds(ordered.mapNotNull { f -> readEntry(f, TableBlock.FILE_NAME) })
                 }.getOrDefault(emptyMap())
-                cpPlan = DexPatcher.plan(all, cp.removeAds, cp.allowShots, waitIds.keys)
+                cpPlan = DexPatcher.plan(
+                    all, cp.removeAds, cp.allowShots, waitIds.keys,
+                    privateClipboard = cp.privateClipboard,
+                    spoofAndroidId = cp.spoofAndroidId,
+                    hideDevOptions = cp.hideDevOptions,
+                    hideVpn = cp.hideVpn,
+                    hideMockLocation = cp.hideMockLocation,
+                    disableVibration = cp.disableVibration,
+                    blockWakeLocks = cp.blockWakeLocks,
+                    webViewUserAgent = cp.webViewUserAgent,
+                    fakeLocation = cp.fakeLocation,
+                )
                 report.adNetworksFound.putAll(cpPlan.found)
                 if (waitIds.isNotEmpty()) log += "ad-wait texts: " + waitIds.entries.take(6).joinToString { "0x" + Integer.toHexString(it.key) + " \"" + it.value.take(60) + "\"" }
                 log += "code patches: plan ${if (cp.removeAds) "ads" else ""}${if (cp.removeAds && cp.allowShots) "+" else ""}${if (cp.allowShots) "screenshots" else ""}; " +
@@ -434,7 +445,7 @@ class CloneEngine(private val key: SigningKey) {
                         if (out != null) {
                             val method = module.getInputSource(name)?.method ?: java.util.zip.ZipEntry.DEFLATED
                             replaceSource(module, name, out, method)
-                            log += "${src.name}/$name: code patches — ads ${stats.adTotal}, screenshot sites ${stats.secureTotal}, consts ${stats.constsCleared}, host checks ${stats.netCalls}"
+                            log += "${src.name}/$name: code patches — ads ${stats.adTotal}, screenshot sites ${stats.secureTotal}, consts ${stats.constsCleared}, host checks ${stats.netCalls}, runtime ${stats.runtimeCalls}"
                             patchedDexes += out; usesRt = true
                             if (extra != null) {
                                 val exName = StubInjector.nextDexName(module.zipEntryMap.listInputSources().map { it.alias }.toSet())
@@ -463,6 +474,17 @@ class CloneEngine(private val key: SigningKey) {
                         if (need && cpPlan.adWaitIds.isNotEmpty()) {
                             module.add(ByteInputSource(AdGate.assetBytes(cpPlan.adWaitIds), AdGate.ASSET))
                             log += "ad-wait ids for the runtime: ${cpPlan.adWaitIds.size}"
+                        }
+                        // v2.6.2: standalone runtime config for CloneRt (id.android, hide.devOptions, hide.mockLocation, net.userAgent)
+                        val rtPropsPath = "micloner/rt.properties"
+                        if (module.zipEntryMap.contains(rtPropsPath)) module.removeInputSource(rtPropsPath)
+                        if (need && cp.rtProps.isNotEmpty()) {
+                            val p = java.util.Properties()
+                            for ((k, v) in cp.rtProps) p.setProperty(k, v)
+                            val bos = java.io.ByteArrayOutputStream()
+                            p.store(bos, "micloner-rt")
+                            module.add(ByteInputSource(bos.toByteArray(), rtPropsPath))
+                            log += "runtime config written (${cp.rtProps.keys.sorted().joinToString()})"
                         }
                     }
                 }
@@ -560,6 +582,7 @@ class CloneEngine(private val key: SigningKey) {
             report.adWaitSites = cpStats.adWaitSites
             report.shotSites = cpStats.secureTotal
             report.shotConstsCleared = cpStats.constsCleared
+            report.runtimePatchCalls = cpStats.runtimeCalls
             val v = runCatching { DexPatcher.verify(patchedDexes, cpPlan) }.getOrNull()
             if (v != null) {
                 report.shotLeft = v.secureLeft.size + v.lpLeft
@@ -571,10 +594,10 @@ class CloneEngine(private val key: SigningKey) {
             }
             report.codePatch = when {
                 cpFailed != null -> "incomplete: $cpFailed"
-                cpStats.adTotal + cpStats.secureTotal + cpStats.netCalls + cpStats.adWaitSites + report.adComponentsDisabled > 0 -> "applied"
+                cpStats.adTotal + cpStats.secureTotal + cpStats.netCalls + cpStats.adWaitSites + cpStats.runtimeCalls + report.adComponentsDisabled > 0 -> "applied"
                 else -> "nothing to patch"
             }
-            if (report.rtDexName == null && (cpStats.adTotal + cpStats.secureTotal + cpStats.netCalls + cpStats.adWaitSites) > 0) {
+            if (report.rtDexName == null && (cpStats.adTotal + cpStats.secureTotal + cpStats.netCalls + cpStats.adWaitSites + cpStats.runtimeCalls) > 0) {
                 // a split held all patched code and the base did not get the runtime: refuse to ship a clone that would crash
                 throw CloneException(CloneException.Kind.PATCH, "Code patches need the runtime in the base APK")
             }

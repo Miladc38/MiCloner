@@ -4,8 +4,9 @@
 
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
-    <!-- v1.4.0: used ONLY for Mi Cloner's own update check (api.github.com/repos/Miladc38/MiCloner) and the APK download. -->
+    <!-- v1.4.0: used for Mi Cloner's update check (api.github.com/repos/Miladc38/MiCloner), APK download, and OpenStreetMap picker tiles/search. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- v1.4.1: Android 14+ update ownership of the clones Mi Cloner installs (normal permission, no prompt) -->

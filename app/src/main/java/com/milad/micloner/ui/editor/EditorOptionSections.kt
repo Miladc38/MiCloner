@@ -118,10 +118,13 @@ fun CollapsibleSection(
 fun SmallChip(text: String, warn: Boolean = false) {
     val c = MaterialTheme.colorScheme
     Text(
-        text, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+        text, style = MaterialTheme.typography.labelSmall, maxLines = if (warn) 4 else 1,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         color = if (warn) c.onErrorContainer else c.onSurfaceVariant,
-        modifier = Modifier.padding(top = 4.dp).clip(CircleShape).background(if (warn) c.errorContainer else c.surfaceContainerHighest)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+        modifier = Modifier.padding(top = 4.dp)
+            .clip(if (warn) RoundedCornerShape(10.dp) else CircleShape)
+            .background(if (warn) c.errorContainer else c.surfaceContainerHighest)
+            .padding(horizontal = 8.dp, vertical = if (warn) 4.dp else 2.dp),
     )
 }
 
@@ -257,7 +260,7 @@ fun PrivacySection(
 ) {
     val privacyChanged = (listOf(AD_ID) + PRIVACY_PHONE + PRIVACY_LOCATION + PRIVACY_WIFI).any { it in removed }
     val changed = privacyChanged || o.hideOtherApps || o.analyticsOff || o.noScreenshots || o.privateComponents || o.noSharedStorage ||
-        o.allowScreenshots || o.hideRecentsPreview || o.noAutofill
+        o.allowScreenshots || o.hideRecentsPreview || o.noAutofill || o.privateClipboard || o.spoofAndroidId || o.fakeLocation
     CollapsibleSection("privacy", stringResource(R.string.section_privacy), R.drawable.ms_shield, changed) {
         Text(stringResource(R.string.privacy_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         top()
@@ -278,6 +281,55 @@ fun PrivacySection(
             blocked = stringResource(R.string.chip_android9).takeIf { sdk < 28 })
         OptRow(R.string.opt_private_components, R.string.opt_private_components_desc, o.privateComponents, { set(o.copy(privateComponents = it)) })
         OptRow(R.string.opt_no_shared_storage, R.string.opt_no_shared_storage_desc, o.noSharedStorage, { set(o.copy(noSharedStorage = it)) })
+        OptRow(R.string.opt_private_clipboard, R.string.opt_private_clipboard_desc, o.privateClipboard, { set(o.copy(privateClipboard = it)) },
+            blocked = stringResource(R.string.chip_manifest_only).takeIf { o.manifestOnly },
+            warn = stringResource(R.string.opt_private_clipboard_warn).takeIf { o.privateClipboard && !o.manifestOnly })
+        OptRow(R.string.opt_spoof_android_id, R.string.opt_spoof_android_id_desc, o.spoofAndroidId, { set(o.copy(spoofAndroidId = it)) },
+            blocked = stringResource(R.string.chip_manifest_only).takeIf { o.manifestOnly },
+            warn = stringResource(R.string.opt_spoof_android_id_warn).takeIf { o.spoofAndroidId && !o.manifestOnly })
+        var showLocPicker by remember { mutableStateOf(false) }
+        val locBlocked = stringResource(R.string.chip_manifest_only).takeIf { o.manifestOnly }
+        val locEnabled = locBlocked == null
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                .clickable(enabled = locEnabled) { showLocPicker = true }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.opt_fake_location), style = MaterialTheme.typography.bodyLarge,
+                    color = if (locEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (o.fakeLocation && locEnabled) "${formatCoord(o.fakeLat)}, ${formatCoord(o.fakeLng)}"
+                    else stringResource(R.string.opt_fake_location_off),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (o.fakeLocation && locEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                locBlocked?.let { SmallChip(it) }
+                if (o.fakeLocation && locEnabled) SmallChip(stringResource(R.string.opt_fake_location_warn), warn = true)
+            }
+            Spacer(Modifier.width(12.dp))
+            Box(
+                Modifier.size(36.dp).clip(CircleShape)
+                    .background(if (o.fakeLocation && locEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ms_location_on), null,
+                    tint = if (o.fakeLocation && locEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp))
+            }
+        }
+        if (showLocPicker) {
+            LocationPickerDialog(
+                current = if (o.fakeLocation) (o.fakeLat to o.fakeLng) else null,
+                onDismiss = { showLocPicker = false },
+                onOk = { picked ->
+                    showLocPicker = false
+                    if (picked == null) set(o.copy(fakeLocation = false))
+                    else set(o.copy(fakeLocation = true, fakeLat = picked.first, fakeLng = picked.second))
+                },
+            )
+        }
         PrivacyV150Rows(o, set)
     }
 }
@@ -545,7 +597,7 @@ fun BatterySection(o: CloneOptions, set: (CloneOptions) -> Unit, scan: ManifestS
     val context = LocalContext.current
     val shizuku by com.milad.micloner.installer.Privileged.status.collectAsState()
     val ready = shizuku == ShizukuBridge.Status.READY
-    CollapsibleSection("battery", stringResource(R.string.sec_battery), R.drawable.ms_bolt, o.battery.isNotEmpty() || o.noBootStart || o.askBatteryUnrestricted) {
+    CollapsibleSection("battery", stringResource(R.string.sec_battery), R.drawable.ms_bolt, o.battery.isNotEmpty() || o.noBootStart || o.askBatteryUnrestricted || o.blockWakeLocks) {
         Text(stringResource(R.string.battery_title), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         val modes = listOf("" to R.string.battery_keep, "unrestricted" to R.string.battery_unrestricted, "optimized" to R.string.battery_optimized, "restricted" to R.string.battery_restricted)
@@ -563,6 +615,9 @@ fun BatterySection(o: CloneOptions, set: (CloneOptions) -> Unit, scan: ManifestS
             runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$clonePackage")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }) { Text(stringResource(R.string.battery_open)) }
         OptRow(R.string.opt_ask_battery, R.string.opt_ask_battery_desc, o.askBatteryUnrestricted, { set(o.copy(askBatteryUnrestricted = it)) }, blocked = stubBlocked(o))
+        OptRow(R.string.opt_block_wakelocks, R.string.opt_block_wakelocks_desc, o.blockWakeLocks, { set(o.copy(blockWakeLocks = it)) },
+            blocked = stringResource(R.string.chip_manifest_only).takeIf { o.manifestOnly },
+            warn = stringResource(R.string.opt_block_wakelocks_warn).takeIf { o.blockWakeLocks && !o.manifestOnly })
         OptRow(R.string.opt_no_boot, R.string.opt_no_boot_desc, o.noBootStart, { set(o.copy(noBootStart = it)) },
             blocked = stringResource(R.string.chip_no_effect).takeIf { scan != null && !scan.hasBootReceiver })
     }

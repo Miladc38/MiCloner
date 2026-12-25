@@ -220,7 +220,23 @@ class CodePatchSpec(
     val allowShots: Boolean,
     val rtDex: ByteArray,
     val patcher: ((File, File, String) -> String)? = null,
-)
+    // v2.6.2 runtime patches (all off/empty by default for backwards compatibility)
+    val privateClipboard: Boolean = false,
+    val spoofAndroidId: Boolean = false,
+    val hideDevOptions: Boolean = false,
+    val hideVpn: Boolean = false,
+    val hideMockLocation: Boolean = false,
+    val disableVibration: Boolean = false,
+    val blockWakeLocks: Boolean = false,
+    val webViewUserAgent: Boolean = false,
+    val fakeLocation: Boolean = false,
+    /** Key-value entries baked into micloner/rt.properties when the runtime dex is added. */
+    val rtProps: Map<String, String> = emptyMap(),
+) {
+    val any: Boolean get() = removeAds || allowShots || privateClipboard || spoofAndroidId ||
+        hideDevOptions || hideVpn || hideMockLocation || disableVibration || blockWakeLocks ||
+        webViewUserAgent || fakeLocation
+}
 
 enum class CloneStep { PREPARE, PATCH, ICON, WRITE, SIGN, DONE }
 
@@ -341,6 +357,8 @@ data class PatchReport(
     /** Static check after patching: FLAG_SECURE call sites left, ad entry points left. */
     var shotLeft: Int = 0,
     var adLeft: Int = 0,
+    /** v2.6.2: call sites routed through CloneRt for privacy/stealth/behavior/battery/WebView UA options. */
+    var runtimePatchCalls: Int = 0,
     /** Human-readable build log for the Diagnostics screen. */
     val log: MutableList<String> = mutableListOf(),
 ) {

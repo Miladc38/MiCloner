@@ -784,7 +784,7 @@ private fun EditorBody(
             })
             // ---- v1.7.5 #8: Compatibility | Compatibility & sign-in side by side, under the app lock ----------------
             run {
-                val signinOn = listOf(opts.browserSignIn, opts.bypassSignatureCheck, opts.removePairipLicense, opts.bypassRootDetection, opts.singleProcess, opts.optionalDeps, opts.ignoreCrashes, opts.localActivities, opts.grantAllPerms, opts.mapsApiKey.isNotBlank()).count { it }
+                val signinOn = listOf(opts.browserSignIn, opts.bypassSignatureCheck, opts.removePairipLicense, opts.bypassRootDetection, opts.hideDevOptions, opts.hideVpn, opts.hideMockLocation, opts.singleProcess, opts.optionalDeps, opts.ignoreCrashes, opts.localActivities, opts.grantAllPerms, opts.mapsApiKey.isNotBlank()).count { it }
                 val onCompat: (Boolean) -> Unit = { on ->
                     compatName = on
                     if (isNew) pkg = (if (on) compatPkg else null) ?: PackageNames.cloneName(src.packageName, index)
@@ -810,6 +810,22 @@ private fun EditorBody(
                     // v1.9.6 bypass client-side root detection (RootBeer + common isRooted/isJailBroken checks)
                     SwitchRow(stringResource(R.string.root_bypass), stringResource(R.string.root_bypass_desc), opts.bypassRootDetection,
                         { opts = opts.copy(bypassRootDetection = it) })
+                    // v2.6.2 dex-level stealth checks (no root / no Shizuku; skipped in manifest-only mode)
+                    SwitchRow(stringResource(R.string.opt_hide_dev_options), stringResource(R.string.opt_hide_dev_options_desc), opts.hideDevOptions,
+                        { opts = opts.copy(hideDevOptions = it) }, enabled = !opts.manifestOnly)
+                    androidx.compose.animation.AnimatedVisibility(opts.hideDevOptions && !opts.manifestOnly) {
+                        SmallChip(stringResource(R.string.opt_dex_stealth_warn), warn = true)
+                    }
+                    SwitchRow(stringResource(R.string.opt_hide_vpn), stringResource(R.string.opt_hide_vpn_desc), opts.hideVpn,
+                        { opts = opts.copy(hideVpn = it) }, enabled = !opts.manifestOnly)
+                    androidx.compose.animation.AnimatedVisibility(opts.hideVpn && !opts.manifestOnly) {
+                        SmallChip(stringResource(R.string.opt_hide_vpn_warn), warn = true)
+                    }
+                    SwitchRow(stringResource(R.string.opt_hide_mock_location), stringResource(R.string.opt_hide_mock_location_desc), opts.hideMockLocation,
+                        { opts = opts.copy(hideMockLocation = it) }, enabled = !opts.manifestOnly)
+                    androidx.compose.animation.AnimatedVisibility(opts.hideMockLocation && !opts.manifestOnly) {
+                        SmallChip(stringResource(R.string.opt_dex_stealth_warn), warn = true)
+                    }
                     SwitchRow(stringResource(R.string.opt_single_process), stringResource(R.string.opt_single_process_desc), opts.singleProcess,
                         { opts = opts.copy(singleProcess = it) })
                     SwitchRow(stringResource(R.string.opt_optional_deps), stringResource(R.string.opt_optional_deps_desc), opts.optionalDeps,

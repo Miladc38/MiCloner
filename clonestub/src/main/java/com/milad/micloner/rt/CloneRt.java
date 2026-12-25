@@ -1,15 +1,30 @@
 package com.milad.micloner.rt;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
+import android.content.ContentResolver;
+import android.content.Context;
+import android.location.Location;
+import android.location.LocationManager;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.os.Vibrator;
+import android.provider.Settings;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewManager;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 
 import java.io.IOException;
@@ -28,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Properties;
 
 /**
  * v1.7.7 runtime of the "Remove ads" and "Allow screenshots" code patches (research/18).
@@ -529,4 +545,359 @@ public final class CloneRt {
     public static int noRecording(Object wm, Object executor, Object callback) { return 0; }
 
     public static void noRecording(Object wm, Object callback) { }
+
+    // =========================================================================================================
+    // v2.6.2 runtime config (micloner/rt.properties — standalone, zero dependency on StubConfig)
+    // =========================================================================================================
+
+    public static final String RT_PROPS_PATH = "micloner/rt.properties";
+    private static volatile Properties rtProps;
+
+    private static Properties props() {
+        Properties p = rtProps;
+        if (p != null) return p;
+        synchronized (CloneRt.class) {
+            p = rtProps;
+            if (p != null) return p;
+            p = new Properties();
+            InputStream in = null;
+            try {
+                ClassLoader cl = CloneRt.class.getClassLoader();
+                if (cl != null) in = cl.getResourceAsStream(RT_PROPS_PATH);
+                if (in != null) p.load(in);
+            } catch (Throwable t) {
+                log("rt.properties: " + t);
+            } finally {
+                if (in != null) try { in.close(); } catch (Throwable ignored) { }
+            }
+            rtProps = p;
+            return p;
+        }
+    }
+
+    private static String spoofedAndroidId() {
+        String v = props().getProperty("id.android", "").trim();
+        return v.length() > 0 ? v : null;
+    }
+
+    private static boolean hideDevOptions() { return "1".equals(props().getProperty("hide.devOptions")); }
+
+    private static boolean hideMockSetting() { return "1".equals(props().getProperty("hide.mockLocation")); }
+
+    private static String customUserAgent() {
+        String v = props().getProperty("net.userAgent", "").trim();
+        return v.length() > 0 ? v : null;
+    }
+
+    private static boolean isDevOptionKey(String name) {
+        return "adb_enabled".equals(name)
+            || "development_settings_enabled".equals(name)
+            || "adb_wifi_enabled".equals(name);
+    }
+
+    private static boolean isMockLocationKey(String name) {
+        return "mock_location".equals(name);
+    }
+
+    private static boolean shouldZeroSetting(String name) {
+        if (name == null) return false;
+        return (hideDevOptions() && isDevOptionKey(name))
+            || (hideMockSetting() && isMockLocationKey(name));
+    }
+
+    // =========================================================================================================
+    // #1 Private in-process clipboard (copy/paste inside the clone works; host clipboard is never read/written)
+    // =========================================================================================================
+
+    private static ClipData sLocalClip;
+    private static final ArrayList<ClipboardManager.OnPrimaryClipChangedListener> sClipListeners =
+        new ArrayList<ClipboardManager.OnPrimaryClipChangedListener>();
+
+    private static void notifyLocalClipChanged() {
+        final Object[] ls;
+        synchronized (sClipListeners) { ls = sClipListeners.toArray(); }
+        if (ls.length == 0) return;
+        Runnable r = new Runnable() {
+            @Override public void run() {
+                for (Object l : ls) {
+                    try { ((ClipboardManager.OnPrimaryClipChangedListener) l).onPrimaryClipChanged(); }
+                    catch (Throwable ignored) { }
+                }
+            }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else post(r);
+    }
+
+    public static void clipSetPrimary(ClipboardManager cm, ClipData clip) {
+        synchronized (CloneRt.class) { sLocalClip = clip; }
+        notifyLocalClipChanged();
+    }
+
+    public static void clipSetText(ClipboardManager cm, CharSequence text) {
+        ClipData c = text == null ? null : ClipData.newPlainText("", text);
+        clipSetPrimary(cm, c);
+    }
+
+    public static ClipData clipGetPrimary(ClipboardManager cm) {
+        synchronized (CloneRt.class) { return sLocalClip; }
+    }
+
+    public static ClipDescription clipGetDescription(ClipboardManager cm) {
+        ClipData c;
+        synchronized (CloneRt.class) { c = sLocalClip; }
+        return c != null ? c.getDescription() : null;
+    }
+
+    public static boolean clipHasPrimary(ClipboardManager cm) {
+        synchronized (CloneRt.class) { return sLocalClip != null; }
+    }
+
+    public static CharSequence clipGetText(ClipboardManager cm) {
+        ClipData c;
+        synchronized (CloneRt.class) { c = sLocalClip; }
+        if (c == null || c.getItemCount() <= 0) return null;
+        return c.getItemAt(0).getText();
+    }
+
+    public static void clipClearPrimary(ClipboardManager cm) {
+        synchronized (CloneRt.class) { sLocalClip = null; }
+        notifyLocalClipChanged();
+    }
+
+    public static void clipAddListener(ClipboardManager cm, ClipboardManager.OnPrimaryClipChangedListener l) {
+        if (l == null) return;
+        synchronized (sClipListeners) { if (!sClipListeners.contains(l)) sClipListeners.add(l); }
+    }
+
+    public static void clipRemoveListener(ClipboardManager cm, ClipboardManager.OnPrimaryClipChangedListener l) {
+        if (l == null) return;
+        synchronized (sClipListeners) { sClipListeners.remove(l); }
+    }
+
+    // =========================================================================================================
+    // #2 Unique Android ID / #10 Hide Dev Options & ADB / #13 Hide mock_location (Settings.Secure & Global)
+    // =========================================================================================================
+
+    public static String secureGetString(ContentResolver cr, String name) {
+        if ("android_id".equals(name)) {
+            String fake = spoofedAndroidId();
+            if (fake != null) return fake;
+        }
+        if (shouldZeroSetting(name)) return "0";
+        return Settings.Secure.getString(cr, name);
+    }
+
+    public static int secureGetInt(ContentResolver cr, String name, int def) {
+        if (shouldZeroSetting(name)) return 0;
+        return Settings.Secure.getInt(cr, name, def);
+    }
+
+    public static int secureGetInt(ContentResolver cr, String name) throws Settings.SettingNotFoundException {
+        if (shouldZeroSetting(name)) return 0;
+        return Settings.Secure.getInt(cr, name);
+    }
+
+    public static long secureGetLong(ContentResolver cr, String name, long def) {
+        if (shouldZeroSetting(name)) return 0L;
+        return Settings.Secure.getLong(cr, name, def);
+    }
+
+    public static long secureGetLong(ContentResolver cr, String name) throws Settings.SettingNotFoundException {
+        if (shouldZeroSetting(name)) return 0L;
+        return Settings.Secure.getLong(cr, name);
+    }
+
+    public static float secureGetFloat(ContentResolver cr, String name, float def) {
+        if (shouldZeroSetting(name)) return 0f;
+        return Settings.Secure.getFloat(cr, name, def);
+    }
+
+    public static float secureGetFloat(ContentResolver cr, String name) throws Settings.SettingNotFoundException {
+        if (shouldZeroSetting(name)) return 0f;
+        return Settings.Secure.getFloat(cr, name);
+    }
+
+    public static String globalGetString(ContentResolver cr, String name) {
+        if (shouldZeroSetting(name)) return "0";
+        return Settings.Global.getString(cr, name);
+    }
+
+    public static int globalGetInt(ContentResolver cr, String name, int def) {
+        if (shouldZeroSetting(name)) return 0;
+        return Settings.Global.getInt(cr, name, def);
+    }
+
+    public static int globalGetInt(ContentResolver cr, String name) throws Settings.SettingNotFoundException {
+        if (shouldZeroSetting(name)) return 0;
+        return Settings.Global.getInt(cr, name);
+    }
+
+    public static long globalGetLong(ContentResolver cr, String name, long def) {
+        if (shouldZeroSetting(name)) return 0L;
+        return Settings.Global.getLong(cr, name, def);
+    }
+
+    public static long globalGetLong(ContentResolver cr, String name) throws Settings.SettingNotFoundException {
+        if (shouldZeroSetting(name)) return 0L;
+        return Settings.Global.getLong(cr, name);
+    }
+
+    public static float globalGetFloat(ContentResolver cr, String name, float def) {
+        if (shouldZeroSetting(name)) return 0f;
+        return Settings.Global.getFloat(cr, name, def);
+    }
+
+    public static float globalGetFloat(ContentResolver cr, String name) throws Settings.SettingNotFoundException {
+        if (shouldZeroSetting(name)) return 0f;
+        return Settings.Global.getFloat(cr, name);
+    }
+
+    // =========================================================================================================
+    // #12 Hide VPN status (client-side Java checks only; servers still see VPN IP)
+    // =========================================================================================================
+
+    public static boolean ncHasTransport(NetworkCapabilities nc, int transport) {
+        if (transport == NetworkCapabilities.TRANSPORT_VPN) return false;
+        return nc != null && nc.hasTransport(transport);
+    }
+
+    public static boolean ncHasCapability(NetworkCapabilities nc, int capability) {
+        if (capability == NetworkCapabilities.NET_CAPABILITY_NOT_VPN) return true;
+        return nc != null && nc.hasCapability(capability);
+    }
+
+    @SuppressWarnings("deprecation")
+    public static NetworkInfo cmGetNetworkInfo(ConnectivityManager cm, int networkType) {
+        if (networkType == ConnectivityManager.TYPE_VPN) return null;
+        return cm != null ? cm.getNetworkInfo(networkType) : null;
+    }
+
+    // =========================================================================================================
+    // #13 Hide mock location signals
+    // =========================================================================================================
+
+    public static boolean locIsFromMockProvider(Location loc) { return false; }
+
+    public static boolean locIsMock(Location loc) { return false; }
+
+    // =========================================================================================================
+    // #17 Disable vibration (no Shizuku / no root)
+    // =========================================================================================================
+
+    public static boolean vibHas(Vibrator v) { return false; }
+
+    public static void vibNoop(Vibrator v, long ms) { }
+
+    public static void vibNoop(Vibrator v, long[] pattern, int repeat) { }
+
+    public static void vibNoop(Vibrator v, long ms, Object attrs) { }
+
+    public static void vibNoop(Vibrator v, long[] pattern, int repeat, Object attrs) { }
+
+    public static void vibNoop(Vibrator v, Object effect) { }
+
+    public static void vibNoop(Vibrator v, Object effect, Object attrs) { }
+
+    public static boolean hapticNoop(View v, int feedbackConstant) { return false; }
+
+    public static boolean hapticNoop(View v, int feedbackConstant, int flags) { return false; }
+
+    // =========================================================================================================
+    // #25 Block WakeLocks (battery saver)
+    // =========================================================================================================
+
+    public static void wlAcquire(PowerManager.WakeLock wl) { }
+
+    public static void wlAcquire(PowerManager.WakeLock wl, long timeout) { }
+
+    public static void wlRelease(PowerManager.WakeLock wl) { }
+
+    public static void wlRelease(PowerManager.WakeLock wl, int flags) { }
+
+    public static boolean wlIsHeld(PowerManager.WakeLock wl) { return false; }
+
+    // =========================================================================================================
+    // #32 WebView User-Agent override (reuses net.userAgent from micloner/rt.properties)
+    // =========================================================================================================
+
+    public static void webSetUserAgent(WebSettings ws, String ua) {
+        if (ws == null) return;
+        String custom = customUserAgent();
+        ws.setUserAgentString(custom != null ? custom : ua);
+    }
+
+    public static String webGetUserAgent(WebSettings ws) {
+        String custom = customUserAgent();
+        if (custom != null) return custom;
+        return ws != null ? ws.getUserAgentString() : "";
+    }
+
+    public static String webGetDefaultUserAgent(Context c) {
+        String custom = customUserAgent();
+        if (custom != null) return custom;
+        return WebSettings.getDefaultUserAgent(c);
+    }
+
+    // =========================================================================================================
+    // Fake location (Java Location & LocationManager.getLastKnownLocation; reads loc.lat / loc.lng from rt.properties)
+    // =========================================================================================================
+
+    private static volatile double[] cachedFakeLoc;
+    private static volatile boolean fakeLocLoaded;
+
+    private static double[] fakeCoords() {
+        if (fakeLocLoaded) return cachedFakeLoc;
+        synchronized (CloneRt.class) {
+            if (fakeLocLoaded) return cachedFakeLoc;
+            double[] out = null;
+            try {
+                String sLat = props().getProperty("loc.lat", "").trim();
+                String sLng = props().getProperty("loc.lng", "").trim();
+                if (sLat.length() > 0 && sLng.length() > 0) {
+                    double la = Double.parseDouble(sLat);
+                    double ln = Double.parseDouble(sLng);
+                    if (!Double.isNaN(la) && !Double.isInfinite(la) && la >= -90.0 && la <= 90.0
+                        && !Double.isNaN(ln) && !Double.isInfinite(ln) && ln >= -180.0 && ln <= 180.0) {
+                        out = new double[] { la, ln };
+                    }
+                }
+            } catch (Throwable t) {
+                log("fakeCoords: " + t);
+            }
+            cachedFakeLoc = out;
+            fakeLocLoaded = true;
+            return out;
+        }
+    }
+
+    public static double locGetLatitude(Location loc) {
+        double[] c = fakeCoords();
+        if (c != null) return c[0];
+        return loc != null ? loc.getLatitude() : 0.0;
+    }
+
+    public static double locGetLongitude(Location loc) {
+        double[] c = fakeCoords();
+        if (c != null) return c[1];
+        return loc != null ? loc.getLongitude() : 0.0;
+    }
+
+    public static Location lmGetLastKnownLocation(LocationManager lm, String provider) {
+        double[] c = fakeCoords();
+        if (c != null) {
+            String p = (provider != null && provider.length() > 0) ? provider : LocationManager.GPS_PROVIDER;
+            Location fake = new Location(p);
+            fake.setLatitude(c[0]);
+            fake.setLongitude(c[1]);
+            fake.setAccuracy(5.0f);
+            fake.setAltitude(0.0);
+            fake.setSpeed(0.0f);
+            fake.setTime(System.currentTimeMillis());
+            if (Build.VERSION.SDK_INT >= 17) {
+                try { fake.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos()); } catch (Throwable ignored) { }
+            }
+            return fake;
+        }
+        return lm != null ? lm.getLastKnownLocation(provider) : null;
+    }
 }

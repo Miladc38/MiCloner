@@ -73,12 +73,31 @@ object DexPatcher {
         val found: Map<String, Int>,
         /** v1.7.8: string resource ids of the app's own ad-wait texts ([AdGate]); methods loading one get the ad-wait redirects. */
         val adWaitIds: Set<Int> = emptySet(),
+        // v2.6.2 runtime patches (all default false)
+        val privateClipboard: Boolean = false,
+        val spoofAndroidId: Boolean = false,
+        val hideDevOptions: Boolean = false,
+        val hideVpn: Boolean = false,
+        val hideMockLocation: Boolean = false,
+        val disableVibration: Boolean = false,
+        val blockWakeLocks: Boolean = false,
+        val webViewUserAgent: Boolean = false,
+        val fakeLocation: Boolean = false,
     ) {
         fun toJson(): String = Json.write(LinkedHashMap<String, Any>().apply {
             put("removeAds", removeAds); put("allowShots", allowShots)
             put("admob", admobLoads.values.map { linkedMapOf("c" to it.cls, "n" to it.name, "d" to it.desc, "f" to it.fail, "e" to it.err) })
             put("views", admobViews.toList()); put("kinds", kinds.mapValues { it.value.toLong() }); put("found", found.mapValues { it.value.toLong() })
             put("adWait", adWaitIds.sorted().map { it.toLong() })
+            if (privateClipboard) put("privClip", true)
+            if (spoofAndroidId) put("spoofAid", true)
+            if (hideDevOptions) put("hideDev", true)
+            if (hideVpn) put("hideVpn", true)
+            if (hideMockLocation) put("hideMock", true)
+            if (disableVibration) put("noVib", true)
+            if (blockWakeLocks) put("noWl", true)
+            if (webViewUserAgent) put("webUa", true)
+            if (fakeLocation) put("fakeLoc", true)
         })
         companion object {
             fun fromJson(s: String): Plan {
@@ -93,10 +112,21 @@ object DexPatcher {
                     Json.obj(o["kinds"]).mapValues { (it.value as Number).toInt() },
                     Json.obj(o["found"]).mapValues { (it.value as Number).toInt() },
                     (o["adWait"]?.let { Json.arr(it) } ?: emptyList<Any?>()).mapNotNull { (it as? Number)?.toInt() }.toSet(),
+                    privateClipboard = Json.bool(o, "privClip", false),
+                    spoofAndroidId = Json.bool(o, "spoofAid", false),
+                    hideDevOptions = Json.bool(o, "hideDev", false),
+                    hideVpn = Json.bool(o, "hideVpn", false),
+                    hideMockLocation = Json.bool(o, "hideMock", false),
+                    disableVibration = Json.bool(o, "noVib", false),
+                    blockWakeLocks = Json.bool(o, "noWl", false),
+                    webViewUserAgent = Json.bool(o, "webUa", false),
+                    fakeLocation = Json.bool(o, "fakeLoc", false),
                 )
             }
         }
-        val any get() = removeAds || allowShots
+        val any get() = removeAds || allowShots || privateClipboard || spoofAndroidId ||
+            hideDevOptions || hideVpn || hideMockLocation || disableVibration || blockWakeLocks ||
+            webViewUserAgent || fakeLocation
     }
 
     const val K_SURFACE = 1
@@ -139,7 +169,21 @@ object DexPatcher {
     private fun dexVersion(b: ByteArray) = runCatching { String(b, 4, 3, Charsets.US_ASCII).toInt() }.getOrDefault(35)
 
     /** Reads every dex of the app once and decides what to patch. */
-    fun plan(dexes: List<ByteArray>, removeAds: Boolean, allowShots: Boolean, adWaitIds: Set<Int> = emptySet()): Plan {
+    fun plan(
+        dexes: List<ByteArray>,
+        removeAds: Boolean,
+        allowShots: Boolean,
+        adWaitIds: Set<Int> = emptySet(),
+        privateClipboard: Boolean = false,
+        spoofAndroidId: Boolean = false,
+        hideDevOptions: Boolean = false,
+        hideVpn: Boolean = false,
+        hideMockLocation: Boolean = false,
+        disableVibration: Boolean = false,
+        blockWakeLocks: Boolean = false,
+        webViewUserAgent: Boolean = false,
+        fakeLocation: Boolean = false,
+    ): Plan {
         val supers = HashMap<String, String?>()
         val classes = HashMap<String, ClassDef>()
         val found = sortedMapOf<String, Int>()
@@ -193,7 +237,18 @@ object DexPatcher {
             }
             if (loads.isNotEmpty() || views.isNotEmpty()) found.merge("admob", 0, Int::plus)
         }
-        return Plan(removeAds, allowShots, loads, views, appKinds, found, if (removeAds) adWaitIds else emptySet())
+        return Plan(
+            removeAds, allowShots, loads, views, appKinds, found, if (removeAds) adWaitIds else emptySet(),
+            privateClipboard = privateClipboard,
+            spoofAndroidId = spoofAndroidId,
+            hideDevOptions = hideDevOptions,
+            hideVpn = hideVpn,
+            hideMockLocation = hideMockLocation,
+            disableVibration = disableVibration,
+            blockWakeLocks = blockWakeLocks,
+            webViewUserAgent = webViewUserAgent,
+            fakeLocation = fakeLocation,
+        )
     }
 
     private fun hasAdmobAnchor(ins: Iterable<Instruction>) = hasString(ins) { it == "#008 Must be called on the main UI thread." }
@@ -249,6 +304,8 @@ object DexPatcher {
         var highRegisterSkips = 0
         /** v1.7.8: setText / dialog show calls of the app's own ad-wait UI routed through CloneRt. */
         var adWaitSites = 0
+        /** v2.6.2: privacy, stealth, vibration, wakelock, and WebView UA calls routed through CloneRt. */
+        var runtimeCalls = 0
         val secureDetails = ArrayList<String>()
         fun merge(o: Stats) {
             o.adPatched.forEach { (k, v) -> adPatched.merge(k, v, Int::plus) }; adDetails += o.adDetails
@@ -256,6 +313,7 @@ object DexPatcher {
             surfaceSecure += o.surfaceSecure; recents += o.recents; sensitivity += o.sensitivity; captureCallbacks += o.captureCallbacks
             netCalls += o.netCalls; highRegisterSkips += o.highRegisterSkips; secureDetails += o.secureDetails
             adWaitSites += o.adWaitSites
+            runtimeCalls += o.runtimeCalls
         }
         val adTotal get() = adPatched.values.sum()
         val secureTotal get() = windowCalls + layoutParamsWrites + surfaceSecure + recents + sensitivity + captureCallbacks
@@ -264,7 +322,7 @@ object DexPatcher {
             "win" to windowCalls.toLong(), "lp" to layoutParamsWrites.toLong(), "consts" to constsCleared.toLong(),
             "surface" to surfaceSecure.toLong(), "recents" to recents.toLong(), "sens" to sensitivity.toLong(),
             "capture" to captureCallbacks.toLong(), "net" to netCalls.toLong(), "high" to highRegisterSkips.toLong(),
-            "adWait" to adWaitSites.toLong(),
+            "adWait" to adWaitSites.toLong(), "rtCalls" to runtimeCalls.toLong(),
             "secDetails" to secureDetails.take(200),
         ))
         companion object {
@@ -278,6 +336,7 @@ object DexPatcher {
                 captureCallbacks = Json.num(o, "capture", 0).toInt(); netCalls = Json.num(o, "net", 0).toInt()
                 highRegisterSkips = Json.num(o, "high", 0).toInt()
                 adWaitSites = Json.num(o, "adWait", 0).toInt()
+                runtimeCalls = Json.num(o, "rtCalls", 0).toInt()
                 Json.arr(o["secDetails"]).forEach { secureDetails += it.toString() }
             }
         }
@@ -346,13 +405,99 @@ object DexPatcher {
         return false
     }
 
+    private val CLIPBOARD_REDIRECTS = listOf(
+        Redirect("Landroid/content/ClipboardManager;", 0, "setPrimaryClip", "(Landroid/content/ClipData;)V", "clipSetPrimary", "(Landroid/content/ClipboardManager;Landroid/content/ClipData;)V", "rt"),
+        Redirect("Landroid/content/ClipboardManager;", 0, "setText", "(Ljava/lang/CharSequence;)V", "clipSetText", "(Landroid/content/ClipboardManager;Ljava/lang/CharSequence;)V", "rt"),
+        Redirect("Landroid/content/ClipboardManager;", 0, "getPrimaryClip", "()Landroid/content/ClipData;", "clipGetPrimary", "(Landroid/content/ClipboardManager;)Landroid/content/ClipData;", "rt"),
+        Redirect("Landroid/content/ClipboardManager;", 0, "getPrimaryClipDescription", "()Landroid/content/ClipDescription;", "clipGetDescription", "(Landroid/content/ClipboardManager;)Landroid/content/ClipDescription;", "rt"),
+        Redirect("Landroid/content/ClipboardManager;", 0, "hasPrimaryClip", "()Z", "clipHasPrimary", "(Landroid/content/ClipboardManager;)Z", "rt"),
+        Redirect("Landroid/content/ClipboardManager;", 0, "getText", "()Ljava/lang/CharSequence;", "clipGetText", "(Landroid/content/ClipboardManager;)Ljava/lang/CharSequence;", "rt"),
+        Redirect("Landroid/content/ClipboardManager;", 0, "clearPrimaryClip", "()V", "clipClearPrimary", "(Landroid/content/ClipboardManager;)V", "rt"),
+        Redirect("Landroid/content/ClipboardManager;", 0, "addPrimaryClipChangedListener", "(Landroid/content/ClipboardManager\$OnPrimaryClipChangedListener;)V", "clipAddListener", "(Landroid/content/ClipboardManager;Landroid/content/ClipboardManager\$OnPrimaryClipChangedListener;)V", "rt"),
+        Redirect("Landroid/content/ClipboardManager;", 0, "removePrimaryClipChangedListener", "(Landroid/content/ClipboardManager\$OnPrimaryClipChangedListener;)V", "clipRemoveListener", "(Landroid/content/ClipboardManager;Landroid/content/ClipboardManager\$OnPrimaryClipChangedListener;)V", "rt"),
+    )
+
+    private val SETTINGS_SECURE_STRING_REDIRECTS = listOf(
+        Redirect("Landroid/provider/Settings\$Secure;", 0, "getString", "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;", "secureGetString", "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;", "rt"),
+    )
+
+    private val SETTINGS_ALL_REDIRECTS = listOf(
+        Redirect("Landroid/provider/Settings\$Secure;", 0, "getString", "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;", "secureGetString", "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/provider/Settings\$Secure;", 0, "getInt", "(Landroid/content/ContentResolver;Ljava/lang/String;I)I", "secureGetInt", "(Landroid/content/ContentResolver;Ljava/lang/String;I)I", "rt"),
+        Redirect("Landroid/provider/Settings\$Secure;", 0, "getInt", "(Landroid/content/ContentResolver;Ljava/lang/String;)I", "secureGetInt", "(Landroid/content/ContentResolver;Ljava/lang/String;)I", "rt"),
+        Redirect("Landroid/provider/Settings\$Secure;", 0, "getLong", "(Landroid/content/ContentResolver;Ljava/lang/String;J)J", "secureGetLong", "(Landroid/content/ContentResolver;Ljava/lang/String;J)J", "rt"),
+        Redirect("Landroid/provider/Settings\$Secure;", 0, "getLong", "(Landroid/content/ContentResolver;Ljava/lang/String;)J", "secureGetLong", "(Landroid/content/ContentResolver;Ljava/lang/String;)J", "rt"),
+        Redirect("Landroid/provider/Settings\$Secure;", 0, "getFloat", "(Landroid/content/ContentResolver;Ljava/lang/String;F)F", "secureGetFloat", "(Landroid/content/ContentResolver;Ljava/lang/String;F)F", "rt"),
+        Redirect("Landroid/provider/Settings\$Secure;", 0, "getFloat", "(Landroid/content/ContentResolver;Ljava/lang/String;)F", "secureGetFloat", "(Landroid/content/ContentResolver;Ljava/lang/String;)F", "rt"),
+        Redirect("Landroid/provider/Settings\$Global;", 0, "getString", "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;", "globalGetString", "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/provider/Settings\$Global;", 0, "getInt", "(Landroid/content/ContentResolver;Ljava/lang/String;I)I", "globalGetInt", "(Landroid/content/ContentResolver;Ljava/lang/String;I)I", "rt"),
+        Redirect("Landroid/provider/Settings\$Global;", 0, "getInt", "(Landroid/content/ContentResolver;Ljava/lang/String;)I", "globalGetInt", "(Landroid/content/ContentResolver;Ljava/lang/String;)I", "rt"),
+        Redirect("Landroid/provider/Settings\$Global;", 0, "getLong", "(Landroid/content/ContentResolver;Ljava/lang/String;J)J", "globalGetLong", "(Landroid/content/ContentResolver;Ljava/lang/String;J)J", "rt"),
+        Redirect("Landroid/provider/Settings\$Global;", 0, "getLong", "(Landroid/content/ContentResolver;Ljava/lang/String;)J", "globalGetLong", "(Landroid/content/ContentResolver;Ljava/lang/String;)J", "rt"),
+        Redirect("Landroid/provider/Settings\$Global;", 0, "getFloat", "(Landroid/content/ContentResolver;Ljava/lang/String;F)F", "globalGetFloat", "(Landroid/content/ContentResolver;Ljava/lang/String;F)F", "rt"),
+        Redirect("Landroid/provider/Settings\$Global;", 0, "getFloat", "(Landroid/content/ContentResolver;Ljava/lang/String;)F", "globalGetFloat", "(Landroid/content/ContentResolver;Ljava/lang/String;)F", "rt"),
+    )
+
+    private val VPN_REDIRECTS = listOf(
+        Redirect("Landroid/net/NetworkCapabilities;", 0, "hasTransport", "(I)Z", "ncHasTransport", "(Landroid/net/NetworkCapabilities;I)Z", "rt"),
+        Redirect("Landroid/net/NetworkCapabilities;", 0, "hasCapability", "(I)Z", "ncHasCapability", "(Landroid/net/NetworkCapabilities;I)Z", "rt"),
+        Redirect("Landroid/net/ConnectivityManager;", 0, "getNetworkInfo", "(I)Landroid/net/NetworkInfo;", "cmGetNetworkInfo", "(Landroid/net/ConnectivityManager;I)Landroid/net/NetworkInfo;", "rt"),
+    )
+
+    private val MOCK_LOC_REDIRECTS = listOf(
+        Redirect("Landroid/location/Location;", 0, "isFromMockProvider", "()Z", "locIsFromMockProvider", "(Landroid/location/Location;)Z", "rt"),
+        Redirect("Landroid/location/Location;", 0, "isMock", "()Z", "locIsMock", "(Landroid/location/Location;)Z", "rt"),
+    )
+
+    private val VIBRATION_REDIRECTS = listOf(
+        Redirect("Landroid/os/Vibrator;", 0, "hasVibrator", "()Z", "vibHas", "(Landroid/os/Vibrator;)Z", "rt"),
+        Redirect("Landroid/os/Vibrator;", 0, "vibrate", "(J)V", "vibNoop", "(Landroid/os/Vibrator;J)V", "rt"),
+        Redirect("Landroid/os/Vibrator;", 0, "vibrate", "([JI)V", "vibNoop", "(Landroid/os/Vibrator;[JI)V", "rt"),
+        Redirect("Landroid/os/Vibrator;", 0, "vibrate", "(JLandroid/media/AudioAttributes;)V", "vibNoop", "(Landroid/os/Vibrator;JLjava/lang/Object;)V", "rt"),
+        Redirect("Landroid/os/Vibrator;", 0, "vibrate", "([JILandroid/media/AudioAttributes;)V", "vibNoop", "(Landroid/os/Vibrator;[JILjava/lang/Object;)V", "rt"),
+        Redirect("Landroid/os/Vibrator;", 0, "vibrate", "(Landroid/os/VibrationEffect;)V", "vibNoop", "(Landroid/os/Vibrator;Ljava/lang/Object;)V", "rt"),
+        Redirect("Landroid/os/Vibrator;", 0, "vibrate", "(Landroid/os/VibrationEffect;Landroid/media/AudioAttributes;)V", "vibNoop", "(Landroid/os/Vibrator;Ljava/lang/Object;Ljava/lang/Object;)V", "rt"),
+        Redirect("Landroid/os/Vibrator;", 0, "vibrate", "(Landroid/os/VibrationEffect;Landroid/os/VibrationAttributes;)V", "vibNoop", "(Landroid/os/Vibrator;Ljava/lang/Object;Ljava/lang/Object;)V", "rt"),
+        Redirect(null, K_VIEW, "performHapticFeedback", "(I)Z", "hapticNoop", "(Landroid/view/View;I)Z", "rt"),
+        Redirect(null, K_VIEW, "performHapticFeedback", "(II)Z", "hapticNoop", "(Landroid/view/View;II)Z", "rt"),
+    )
+
+    private val WAKELOCK_REDIRECTS = listOf(
+        Redirect("Landroid/os/PowerManager\$WakeLock;", 0, "acquire", "()V", "wlAcquire", "(Landroid/os/PowerManager\$WakeLock;)V", "rt"),
+        Redirect("Landroid/os/PowerManager\$WakeLock;", 0, "acquire", "(J)V", "wlAcquire", "(Landroid/os/PowerManager\$WakeLock;J)V", "rt"),
+        Redirect("Landroid/os/PowerManager\$WakeLock;", 0, "release", "()V", "wlRelease", "(Landroid/os/PowerManager\$WakeLock;)V", "rt"),
+        Redirect("Landroid/os/PowerManager\$WakeLock;", 0, "release", "(I)V", "wlRelease", "(Landroid/os/PowerManager\$WakeLock;I)V", "rt"),
+        Redirect("Landroid/os/PowerManager\$WakeLock;", 0, "isHeld", "()Z", "wlIsHeld", "(Landroid/os/PowerManager\$WakeLock;)Z", "rt"),
+    )
+
+    private val WEBVIEW_UA_REDIRECTS = listOf(
+        Redirect("Landroid/webkit/WebSettings;", 0, "setUserAgentString", "(Ljava/lang/String;)V", "webSetUserAgent", "(Landroid/webkit/WebSettings;Ljava/lang/String;)V", "rt"),
+        Redirect("Landroid/webkit/WebSettings;", 0, "getUserAgentString", "()Ljava/lang/String;", "webGetUserAgent", "(Landroid/webkit/WebSettings;)Ljava/lang/String;", "rt"),
+        Redirect("Landroid/webkit/WebSettings;", 0, "getDefaultUserAgent", "(Landroid/content/Context;)Ljava/lang/String;", "webGetDefaultUserAgent", "(Landroid/content/Context;)Ljava/lang/String;", "rt"),
+    )
+
+    private val FAKE_LOC_REDIRECTS = listOf(
+        Redirect("Landroid/location/Location;", 0, "getLatitude", "()D", "locGetLatitude", "(Landroid/location/Location;)D", "rt"),
+        Redirect("Landroid/location/Location;", 0, "getLongitude", "()D", "locGetLongitude", "(Landroid/location/Location;)D", "rt"),
+        Redirect("Landroid/location/LocationManager;", 0, "getLastKnownLocation", "(Ljava/lang/String;)Landroid/location/Location;", "lmGetLastKnownLocation", "(Landroid/location/LocationManager;Ljava/lang/String;)Landroid/location/Location;", "rt"),
+    )
+
     private fun redirectFor(ref: MethodReference, plan: Plan, adWait: Boolean = false): Redirect? {
         val name = ref.name
         val d = "(" + ref.parameterTypes.joinToString("") + ")" + ref.returnType
-        val lists = ArrayList<Redirect>(24)
+        val lists = ArrayList<Redirect>(56)
         if (plan.allowShots) lists += SECURE_REDIRECTS
         if (plan.removeAds) lists += NET_REDIRECTS
         if (adWait) lists += AD_WAIT_REDIRECTS
+        if (plan.privateClipboard) lists += CLIPBOARD_REDIRECTS
+        if (plan.hideDevOptions || plan.hideMockLocation) lists += SETTINGS_ALL_REDIRECTS
+        else if (plan.spoofAndroidId) lists += SETTINGS_SECURE_STRING_REDIRECTS
+        if (plan.hideVpn) lists += VPN_REDIRECTS
+        if (plan.hideMockLocation) lists += MOCK_LOC_REDIRECTS
+        if (plan.disableVibration) lists += VIBRATION_REDIRECTS
+        if (plan.blockWakeLocks) lists += WAKELOCK_REDIRECTS
+        if (plan.webViewUserAgent) lists += WEBVIEW_UA_REDIRECTS
+        if (plan.fakeLocation) lists += FAKE_LOC_REDIRECTS
         for (r in lists) {
             if (r.name != name || r.desc != d) continue
             if (r.owner != null) { if (ref.definingClass == r.owner) return r; continue }
@@ -605,8 +750,9 @@ object DexPatcher {
                                 "win" -> stats.windowCalls++; "surface" -> stats.surfaceSecure++; "recents" -> stats.recents++
                                 "sens" -> stats.sensitivity++; "capture" -> stats.captureCallbacks++; "net" -> stats.netCalls++
                                 "adwait" -> { stats.adWaitSites++; if (stats.adDetails.size < 200) stats.adDetails += "ad-wait ${m.definingClass}->${m.name}: ${r.definingClass}->${r.name}" }
+                                "rt" -> stats.runtimeCalls++
                             }
-                            if (rd.bucket != "net" && rd.bucket != "adwait" && stats.secureDetails.size < 200) stats.secureDetails += "${m.definingClass}->${m.name}: ${r.definingClass}->${r.name}"
+                            if (rd.bucket != "net" && rd.bucket != "adwait" && rd.bucket != "rt" && stats.secureDetails.size < 200) stats.secureDetails += "${m.definingClass}->${m.name}: ${r.definingClass}->${r.name}"
                         }
                     }
                 } else if (plan.allowShots && r is FieldReference && ins.opcode == Opcode.IPUT && r.definingClass == "Landroid/view/WindowManager\$LayoutParams;" && r.name == "flags") {
