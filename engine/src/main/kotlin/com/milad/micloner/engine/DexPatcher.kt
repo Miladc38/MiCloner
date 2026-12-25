@@ -437,6 +437,7 @@ object DexPatcher {
         Redirect("Ljava/net/InetAddress;", 0, "getByName", "(Ljava/lang/String;)Ljava/net/InetAddress;", "byName", "(Ljava/lang/String;)Ljava/net/InetAddress;", "net"),
         Redirect(null, K_WEBVIEW, "loadUrl", "(Ljava/lang/String;)V", "loadUrl", "(Landroid/webkit/WebView;Ljava/lang/String;)V", "net"),
         Redirect(null, K_WEBVIEW, "loadUrl", "(Ljava/lang/String;Ljava/util/Map;)V", "loadUrl", "(Landroid/webkit/WebView;Ljava/lang/String;Ljava/util/Map;)V", "net"),
+        Redirect(null, K_WEBVIEW, "loadDataWithBaseURL", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", "loadDataWithBaseURL", "(Landroid/webkit/WebView;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", "net"),
     )
 
     private fun ownerKind(owner: String, plan: Plan): Int = plan.kinds[owner] ?: frameworkKind(owner)
@@ -816,7 +817,7 @@ object DexPatcher {
         // 2. AdMob banner (BaseAdView.loadAd, also obfuscated): collapse the view
         if (k in plan.admobViews) {
             note(stats, "admob", "${c.type}->${m.name} banner → collapsed")
-            return body(m) { impl, t -> moveObj(impl, 0, t); str(impl, 1, AdRules.VIEW_FAIL); str(impl, 2, null)
+            return body(m) { impl, t -> moveObj(impl, 0, t); str(impl, 1, AdRules.VIEW_FAIL)
                 impl.addInstruction(BuilderInstruction35c(Opcode.INVOKE_STATIC, 2, 0, 1, 0, 0, 0, rtRef("collapse", listOf("Ljava/lang/Object;", "Ljava/lang/String;"), "V"))) }
         }
         // 3. named entry points of known SDKs

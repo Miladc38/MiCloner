@@ -233,26 +233,64 @@ public final class CloneRt {
                 m.invoke(target, args);
                 log("ad ended via " + target.getClass().getName() + "." + name);
                 return true;
-            } catch (Throwable t) {
-                // the app's own callback threw: swallowed here, never re-thrown into the app
-                log("callback " + name + ": " + t);
+            } catch (java.lang.reflect.InvocationTargetException t) {
+                // the app's own callback ran and threw: swallowed here, never re-thrown or double-fired
+                log("callback " + name + ": " + t.getCause());
                 return true;
+            } catch (Throwable t) {
+                // reflection mismatch (wrong overload / inaccessible): try next callback name
+                log("callback invoke " + name + ": " + t);
             }
         }
         return false;
     }
 
     private static Method findByName(Class<?> c, String name) {
+        Method best = null;
+        int bestScore = Integer.MIN_VALUE;
         for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
-            for (Method m : k.getDeclaredMethods()) if (m.getName().equals(name) && !Modifier.isStatic(m.getModifiers())) return m;
-            for (Class<?> i : k.getInterfaces()) { Method m = findInInterface(i, name); if (m != null) return m; }
+            for (Method m : k.getDeclaredMethods()) {
+                if (!m.getName().equals(name)) continue;
+                int mod = m.getModifiers();
+                if (Modifier.isStatic(mod) || m.isBridge() || m.isSynthetic()) continue;
+                int s = scoreCallback(m);
+                if (s > bestScore) { bestScore = s; best = m; }
+            }
+            for (Class<?> i : k.getInterfaces()) {
+                Method m = findInInterface(i, name);
+                if (m != null) {
+                    int s = scoreCallback(m) - 5; // prefer concrete override when available
+                    if (s > bestScore) { bestScore = s; best = m; }
+                }
+            }
         }
-        return null;
+        return best;
+    }
+
+    private static int scoreCallback(Method m) {
+        Class<?>[] p = m.getParameterTypes();
+        int s = Modifier.isPublic(m.getModifiers()) ? 20 : 0;
+        if (m.getReturnType() == void.class) s += 10;
+        if (p.length == 1) s += 8;
+        else if (p.length == 2) s += 6;
+        else if (p.length == 0) s += 5;
+        else s -= p.length * 4;
+        for (Class<?> t : p) {
+            if (t == String.class || t == int.class || t == Integer.class || t.isEnum()) s += 2;
+        }
+        return s;
     }
 
     private static Method findInInterface(Class<?> i, String name) {
-        for (Method m : i.getMethods()) if (m.getName().equals(name)) return m;
-        return null;
+        Method best = null;
+        int bestScore = Integer.MIN_VALUE;
+        for (Method m : i.getMethods()) {
+            if (!m.getName().equals(name)) continue;
+            if (Modifier.isStatic(m.getModifiers()) || m.isBridge() || m.isSynthetic()) continue;
+            int s = scoreCallback(m);
+            if (s > bestScore) { bestScore = s; best = m; }
+        }
+        return best;
     }
 
     private static Method findOne(Class<?> c, String name, Class<?> arg) {
@@ -364,17 +402,32 @@ public final class CloneRt {
 
     private static String norm(CharSequence cs) { return cs == null ? "" : cs.toString().trim(); }
 
-    /** [cs] is one of the app's ad-wait strings in the current language. */
+    private static volatile String adWaitCacheKey;
+    private static volatile java.util.HashSet<String> adWaitTexts;
+
+    /** [cs] is one of the app's ad-wait strings in the current language (cached per Configuration). */
     static boolean isAdWait(android.content.Context c, CharSequence cs) {
         if (c == null || cs == null) return false;
         String s = norm(cs);
         if (s.length() == 0) return false;
         try {
-            for (int id : adWaitIds(c)) {
-                CharSequence v = null;
-                try { v = c.getResources().getText(id); } catch (Throwable ignored) { }
-                if (v != null && s.equals(norm(v))) return true;
+            android.content.res.Resources res = c.getResources();
+            String key = res.getConfiguration().locale + "|" + res.getConfiguration().uiMode;
+            java.util.HashSet<String> set = adWaitTexts;
+            if (set == null || !key.equals(adWaitCacheKey)) {
+                set = new java.util.HashSet<String>();
+                for (int id : adWaitIds(c)) {
+                    CharSequence v = null;
+                    try { v = res.getText(id); } catch (Throwable ignored) { }
+                    if (v != null) {
+                        String nv = norm(v);
+                        if (nv.length() > 0) set.add(nv);
+                    }
+                }
+                adWaitCacheKey = key;
+                adWaitTexts = set;
             }
+            return set.contains(s);
         } catch (Throwable ignored) { }
         return false;
     }
@@ -486,6 +539,11 @@ public final class CloneRt {
 
     public static boolean isAdHost(String host) { return AdHosts.matches(host); }
 
+    private static boolean isBlockedUrl(URL u) {
+        if (u == null) return false;
+        return AdHosts.matches(u.getHost()) || AdHosts.matchesUrl(u.toString());
+    }
+
     public static InetAddress[] allByName(String host) throws UnknownHostException {
         if (AdHosts.matches(host)) { log("blocked " + host); throw new UnknownHostException(host); }
         return InetAddress.getAllByName(host);
@@ -497,17 +555,17 @@ public final class CloneRt {
     }
 
     public static URLConnection open(URL u) throws IOException {
-        if (u != null && AdHosts.matches(u.getHost())) { log("blocked " + u.getHost()); throw new UnknownHostException(u.getHost()); }
+        if (isBlockedUrl(u)) { log("blocked " + u.getHost()); throw new UnknownHostException(u.getHost()); }
         return u.openConnection();
     }
 
     public static URLConnection open(URL u, java.net.Proxy p) throws IOException {
-        if (u != null && AdHosts.matches(u.getHost())) { log("blocked " + u.getHost()); throw new UnknownHostException(u.getHost()); }
+        if (isBlockedUrl(u)) { log("blocked " + u.getHost()); throw new UnknownHostException(u.getHost()); }
         return u.openConnection(p);
     }
 
     public static InputStream openStream(URL u) throws IOException {
-        if (u != null && AdHosts.matches(u.getHost())) { log("blocked " + u.getHost()); throw new UnknownHostException(u.getHost()); }
+        if (isBlockedUrl(u)) { log("blocked " + u.getHost()); throw new UnknownHostException(u.getHost()); }
         return u.openStream();
     }
 
@@ -519,6 +577,11 @@ public final class CloneRt {
     public static void loadUrl(WebView w, String url, Map<String, String> headers) {
         if (url != null && AdHosts.matchesUrl(url)) { log("blocked web " + url); return; }
         w.loadUrl(url, headers);
+    }
+
+    public static void loadDataWithBaseURL(WebView w, String baseUrl, String data, String mimeType, String encoding, String historyUrl) {
+        if (baseUrl != null && AdHosts.matchesUrl(baseUrl)) { log("blocked web base " + baseUrl); return; }
+        w.loadDataWithBaseURL(baseUrl, data, mimeType, encoding, historyUrl);
     }
 
     // =========================================================================================================

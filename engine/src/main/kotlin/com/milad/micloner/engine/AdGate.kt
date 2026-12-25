@@ -32,8 +32,8 @@ object AdGate {
 
     // waiting / watching / loading / "do not leave" — the gate part
     private val WAIT = listOf(
-        Regex("""(?iu)\b(watching|watch the|loading|being loaded|is loading|wait|waiting|please wait|do not leave|don't leave|dont leave|do not close|don't close|stay on|showing|is shown|will be shown|will show|playing|after the ad|until the ad)\b"""),
-        Regex("""مشاهده|نمایش|بارگذاری|بارگزاری|(?<![\u0600-\u06FF])لود|صبر|منتظر|ترک نکنید|خارج نشوید|نبندید|مشاهدة|تحميل|انتظ|لا تغادر|لا تغلق"""),
+        Regex("""(?iu)\b(watching|watch the|loading|being loaded|is loading|wait|waiting|please wait|do not leave|don't leave|dont leave|do not close|don't close|stay on|showing|is shown|will be shown|will show|will play|is preparing|preparing|fetching|getting ready|starting|playing|after the ad|until the ad)\b"""),
+        Regex("""مشاهده|نمایش|بارگذاری|بارگزاری|(?<![\u0600-\u06FF])لود|صبر|منتظر|ترک نکنید|خارج نشوید|نبندید|آماده‌سازی|آماده سازی|دریافت تبلیغ|دریافت آگهی|تا پایان تبلیغ|تا لحظاتی دیگر|مشاهدة|تحميل|انتظ|لا تغادر|لا تغلق"""),
         Regex("""(?iu)загруз|просмотр|подожд|ожидан|не покидайте|не закрывайте|показ"""),
         Regex("""(?iu)yükleniyor|izlerken|izleyin|izlenirken|bekleyin|ayrılmayın|kapatmayın|ładowanie|czekaj"""),
         Regex("""(?iu)\b(cargando|carregando|assistindo|aguarde|espere|no salga|lädt|bitte warten|chargement|patientez|caricamento|attendere|memuat|menonton|tunggu)"""),
